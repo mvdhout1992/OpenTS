@@ -1,0 +1,217 @@
+-- Tries the engine functions in a real match and writes one line per test to the debug log.
+-- List it alone under [Scripts] and start a skirmish against one computer player, with a
+-- construction vehicle or a base. It changes the match, so use it only for testing.
+--
+-- The log has "API TEST name: PASS" or "FAIL" for every test. A test without either line
+-- stopped with an error, which the log shows with its line number.
+
+local tests = {}
+
+local function test(name, run)
+  tests[#tests + 1] = { name = name, run = run }
+end
+
+local function me() return game.house(state.me) end
+local function foe() return game.house(state.foe) end
+
+-- Returns a free cell some way from the base, on the side where the map has room.
+local function away(distance)
+  local x, y = state.base.x, state.base.y
+  local spot = world.cell(x + distance, y) or world.cell(x - distance, y) or world.cell(x, y + distance) or world.cell(x, y - distance)
+  return spot and world.free_cell(spot)
+end
+
+local function spawn(type, house, near)
+  local cell = near and world.free_cell(near)
+  return cell and world.spawn(type, { house = house, cell = cell })
+end
+
+-- Each check returns true, or the part that went wrong.
+local function all(checks)
+  for _, name in ipairs(checks.order) do
+    if not checks[name] then return name end
+  end
+  return true
+end
+
+test("unit reads", function()
+  local unit = spawn("E1", me(), state.base)
+  unit:set_armor(150)
+  unit:set_firepower(75)
+  unit:set_speed(120)
+  unit:set_group(3)
+  state.soldier = unit.id
+  return all { order = { "armor", "firepower", "speed", "group", "facing", "mission", "team" },
+    armor = unit:armor() == 150, firepower = unit:firepower() == 75, speed = unit:speed() == 120,
+    group = unit:group() == 3, facing = unit:facing() >= 0 and unit:facing() <= 7,
+    mission = type(unit:mission()) == "string", team = unit:in_team() == false }
+end)
+
+test("orders", function()
+  local unit = game.object(state.soldier)
+  local goal = away(6)
+  unit:order("move", goal)
+  local moving = unit:destination() ~= nil
+  local stopped = unit:stop()
+  return all { order = { "moving", "stopped", "cleared", "reach" }, moving = moving, stopped = stopped,
+    cleared = unit:destination() == nil, reach = unit:can_reach(goal) }
+end)
+
+test("teleport", function()
+  local unit = game.object(state.soldier)
+  local goal = away(8)
+  local moved = unit:teleport(goal)
+  local cell = unit:cell()
+  return all { order = { "moved", "there" }, moved = moved, there = cell.x == goal.x and cell.y == goal.y }
+end)
+
+test("change owner", function()
+  local unit = spawn("E1", foe(), state.base)
+  unit.data.mark = 7
+  local taken = unit:set_owner(me())
+  local result = all { order = { "taken", "house", "data" }, taken = taken, house = unit:house() == me(), data = unit.data.mark == 7 }
+  unit:destroy()
+  return result
+end)
+
+test("passengers", function()
+  local transport = spawn("APC", me(), state.base)
+  if not transport then return "no APC could be placed" end
+  local unit = game.object(state.soldier)
+  local loaded = transport:load(unit)
+  local list = transport:passengers()
+  state.transport = transport.id
+  return all { order = { "loaded", "listed", "unloading" }, loaded = loaded, listed = #list == 1 and list[1] == unit,
+    unloading = transport:unload() }
+end)
+
+test("passengers got out", function()
+  return all { order = { "empty", "alive" }, empty = #game.object(state.transport):passengers() == 0,
+    alive = game.object(state.soldier):is_valid() }
+end)
+
+test("stun", function()
+  return game.object(state.transport):stun(30)
+end)
+
+test("deploy", function()
+  local mcv = spawn("MCV", me(), away(10))
+  if not mcv then return "no MCV could be placed" end
+  mcv.data.mark = 9
+  state.mcv = mcv.id
+  return mcv:deploy()
+end)
+
+test("deployed with its data", function()
+  if game.object(state.mcv):is_valid() then return "the MCV did not deploy; there may be no room" end
+  for _, object in ipairs(world.objects_near(state.base, 60, { house = me() })) do
+    if object:kind() == "building" and object.data.mark == 9 then
+      state.yard = object.id
+      return true
+    end
+  end
+  return "no building has the MCV's data"
+end)
+
+test("building", function()
+  local yard = state.yard and game.object(state.yard)
+  if not yard or not yard:is_valid() then return "no construction yard" end
+  yard:set_rally_point(state.base)
+  local point = yard:rally_point()
+  return all { order = { "rally", "power", "upgrades", "gate" }, rally = point and point.x == state.base.x,
+    power = yard:power_output() >= 0 and yard:power_drain() >= 0, upgrades = #yard:upgrades() == 0,
+    gate = yard:open_gate() == false }
+end)
+
+test("house", function()
+  local house = me()
+  local cost = house:cost()
+  house:set_cost(50)
+  local half = house:cost()
+  house:set_cost(cost)
+  return all { order = { "cost", "restored", "kills", "country", "side" }, cost = half == 50, restored = house:cost() == cost,
+    kills = house:kills() >= 0 and house:losses() >= 0, country = house:country().name ~= nil,
+    side = house:country().side ~= nil }
+end)
+
+test("shroud", function()
+  local house = me()
+  house:reveal_map()
+  local revealed = not world.cell(state.base):is_shrouded(house)
+  return all { order = { "revealed", "shrouded" }, revealed = revealed, shrouded = house:shroud_map() }
+end)
+
+test("cells", function()
+  local cell = world.cell(state.base)
+  return all { order = { "height", "bridge", "wall", "connected" }, height = cell:height() >= 0,
+    bridge = type(cell:has_bridge()) == "boolean", wall = cell:destroy_wall() == false,
+    connected = world.is_connected(cell, cell) }
+end)
+
+test("game data", function()
+  local mcv, plant = rules.type("MCV"), rules.type("GAPOWR")
+  return all { order = { "speed", "deploys", "kind", "armor", "size", "power", "not a building" }, speed = mcv.speed > 0,
+    deploys = mcv.deploys_into ~= nil and mcv.deploys_into.kind == "building", kind = mcv.kind == "vehicle",
+    armor = mcv.armor ~= nil, size = plant.width > 0 and plant.height > 0, power = plant.power > 0,
+    ["not a building"] = mcv.power == nil }
+end)
+
+test("variables and timer", function()
+  game.set_global(3, true)
+  local set = game.get_global(3)
+  game.set_global(3, false)
+  game.start_mission_timer(300)
+  local left = game.mission_timer()
+  game.stop_mission_timer()
+  return all { order = { "set", "cleared", "timer", "stopped" }, set = set, cleared = not game.get_global(3),
+    timer = left ~= nil and left > 290, stopped = game.mission_timer() == nil }
+end)
+
+test("trigger actions", function()
+  me():run_action(106, { house = foe(), p3 = 100 })
+  me():run_action(21, { value = 1 })
+  return game.trigger("a trigger that is not there") == nil
+end)
+
+test("effects", function()
+  local house = me()
+  world.animation("TWLT070", state.base)
+  world.emp(away(14), 2, 45)
+  house:radar_ping(state.base)
+  house:play_sound("GENCLICK")
+  house:speak("a voice that is not there")
+  local before = world.light()
+  world.set_light(80)
+  local dark = world.light() == 80
+  world.set_light(before)
+  return dark
+end)
+
+test("defeat", function()
+  return foe():defeat()
+end)
+
+for index, entry in ipairs(tests) do
+  timer("test " .. index, function()
+    if tests[index + 1] then after(90, "test " .. index + 1) end
+    local result = entry.run()
+    print("API TEST " .. entry.name .. ": " .. (result == true and "PASS" or "FAIL " .. tostring(result)))
+    if index == #tests then print("API TEST finished") end
+  end)
+end
+
+on("match_start", function() after(150, "setup") end)
+
+timer("setup", function()
+  for _, house in ipairs(game.houses()) do
+    if house:is_human() then state.me = state.me or house.id else state.foe = state.foe or house.id end
+  end
+  local base = state.me and state.foe and me():base_cell()
+  if not base then
+    print("API TEST needs a player, a computer opponent and a base")
+    return
+  end
+  state.base = base
+  me():message("API test started; see the debug log")
+  after(1, "test 1")
+end)

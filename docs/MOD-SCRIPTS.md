@@ -95,10 +95,23 @@ A house keeps its data for the whole match.
 | `created` | The first time an object is on the map | `object`, `house` |
 | `captured` | A building changes owner | `object`, `old_house`, `new_house` |
 | `house_defeated` | A house is defeated | `house` |
+| `trigger` | A map trigger runs its actions | `name`, `code`, `house`, `object`, `cell` |
 
 `source` and `killer_house` are `nil` when nothing in particular caused the event. Selling or
 capturing an object is not a `destroyed` event. An object that was in the map file when the
 match started has no `created` event.
+
+In a `trigger` event, `name` is the trigger's name in the map editor and `code` is its ID in the
+map file. `object` and `cell` say what set the trigger off and where, and are `nil` when nothing
+in particular did. To let a map call a script, give a trigger any action and check its name:
+
+```lua
+on("trigger", function(e)
+  if e.name == "Ambush" then
+    e.house:run_action(106, { house = e.house, p3 = 500 })  -- give 500 credits
+  end
+end)
+```
 
 Every event except `before_damage` is handled after the frame's game logic. An event that a
 script causes is handled in the next frame.
@@ -157,7 +170,8 @@ which also works while the file loads. Where a table says "`true` when", the fun
 `false` and leaves the object as it was in every other case.
 
 Alliances, `defeat`, `win`, `reveal_map`, `set_owner`, superweapons and production have not been
-checked in a network game. Use them in skirmish until they have been.
+checked in a network game. Use them in skirmish until they have been. The same goes for the
+functions that `apitest.lua` tries.
 
 ### Houses
 
@@ -176,8 +190,21 @@ checked in a network game. Use them in skirmish until they have been.
 | `house:factory(type)` | The production of that type, or `nil` |
 | `house:create_team(name)` | A team of that team type, or `nil` when the type's limit is reached |
 | `house:superweapon(name)` | The superweapon with that INI name, or `nil` |
+| `house:country()` | The house's country; see [Rules](#rules) |
+| `house:enemy()` | The house that the computer fights first, or `nil` |
+| `house:kills()`, `:losses()` | Units and buildings destroyed and lost |
+| `house:cost()`, `:set_cost(percent)` | The price of what it builds, as a percentage of the rules |
+| `house:build_time()`, `:set_build_time(percent)` | The time to build, as a percentage of the rules |
+| `house:set_ai_triggers(on)` | Lets the computer create teams from its AI triggers |
+| `house:set_base_building(on)` | Lets the computer build its base |
+| `house:hunt()` | Sends all of the house's units to attack |
+| `house:sell_all()` | Sells all of the house's buildings |
+| `house:shroud_map()` | Hides the map again; `false` for a house that always sees the whole map |
 
 A type is an INI name or a value from `rules.type`. An unknown name raises an error.
+
+The difficulty and the country set the percentages that a house starts with, so `cost` and
+`build_time` are not always 100.
 
 ### Objects
 
@@ -193,6 +220,21 @@ A type is an INI name or a value from `rules.type`. An unknown name raises an er
 | `object:cloak()`, `:uncloak()` | `true` when the object is on the map; a type that cloaks by itself cloaks again after `uncloak` |
 | `unit:add_waypoint(cell)` | Adds a cell to the unit's route; `true` when the unit is on the map |
 | `unit:teleport(cell)` | `true` when the unit moved; infantry and vehicles only |
+| `object:mission()` | The current mission, such as `"Guard"` |
+| `object:target()`, `unit:destination()` | An object, a cell or `nil` |
+| `object:facing()` | 0 to 7, clockwise from north |
+| `object:armor()`, `:firepower()`, `unit:speed()` | The percentages that the `set_` functions change |
+| `object:sensor_radius()` | In cells |
+| `object:group()`, `:set_group(n)` | The group number that map triggers and teams use |
+| `unit:in_team()`, `:is_harvesting()` | `true` or `false` |
+| `unit:can_reach(cell)` | `true` when the ground connects them for this unit |
+| `unit:stop()`, `:scatter()` | `true` when the unit can take orders |
+| `unit:clear_route()` | Removes the cells that `add_waypoint` added |
+| `object:stun(frames)` | Switches it off for that time; `false` for aircraft |
+| `unit:can_deploy()`, `:deploy()` | `deploy` is `true` when the order was given; the unit may still find no room |
+| `object:passengers()` | A list of the units inside |
+| `transport:load(unit)` | `true` when the unit is inside; it must be on the ground, belong to an ally and fit |
+| `transport:unload()` | `true` when the order was given |
 
 `teleport` returns `false` when the cell is blocked, or when the unit is in a transport, in the
 air, underground, or still inside a factory. A unit that moved has lost its earlier orders.
@@ -211,6 +253,16 @@ air, underground, or still inside a factory. A unit that moved has lost its earl
 | `factory:pause()`, `:cancel()` | `true` when it worked; `false` for a computer building's own production |
 
 Call `house:produce` with the same type to continue a paused production.
+
+| Method | Result |
+| --- | --- |
+| `building:power_output()`, `:power_drain()` | Whole numbers |
+| `building:upgrades()` | A list of the names of its upgrades |
+| `building:add_upgrade(type)` | `true` when the upgrade was installed, free of charge |
+| `building:remove_upgrade()` | `true` when the latest upgrade was removed |
+| `building:is_gate_open()`, `:open_gate()` | `false` for a building that is not a gate |
+| `building:rally_point()`, `:set_rally_point(cell)` | Where new units go |
+| `building:undeploy()` | `true` when it is turning back into a vehicle |
 
 ### Teams
 
@@ -238,8 +290,53 @@ Call `house:produce` with the same type to continue a paused production.
 | `cell:tiberium_value()` | The credits it is worth |
 | `cell:place_tiberium(name, amount)` | `true` when it was placed |
 | `cell:reduce_tiberium(amount)` | The amount that was removed |
+| `cell:height()` | The level of the ground |
+| `cell:has_bridge()`, `:has_tunnel()`, `:has_wall()` | `true` or `false` |
+| `cell:is_shrouded(house)`, `:is_fogged(house)` | What that house sees |
+| `cell:destroy_wall()` | `true` when there was a wall |
+| `cell:damage_bridge()` | `true` when the bridge was hit; one call can leave it standing |
+| `cell:repair_bridge()` | `true` when there was a broken bridge to repair |
+| `cell:crack_ice()` | The first call cracks the ice and the next one breaks it |
+| `world.is_connected(a, b)` | `true` when a normal ground vehicle can drive between the cells |
 
 A cell kept in `state` loses its methods. Get them back with `world.cell(state.spot)`.
+
+### Map triggers
+
+| Function | Result |
+| --- | --- |
+| `game.trigger(name)` | The trigger with that ID or name, or `nil` |
+| `trigger:fire()` | Runs its actions without waiting for its events; `true` when one of them worked |
+| `trigger:enable()`, `:disable()` | `false` when the trigger is no longer in the match |
+| `trigger:is_enabled()`, `trigger.name`, `trigger.code` | The trigger's properties |
+| `object:tag()` | The name of the tag on it, or `nil` |
+| `object:set_tag(name)`, `cell:set_tag(name)` | Puts the tag on it, or takes the tag off without a name |
+| `house:run_action(number, options)` | Runs a trigger action for that house |
+| `game.get_global(v)`, `game.set_global(v, on)` | A global variable, by number or name |
+| `game.get_local(v)`, `game.set_local(v, on)` | A local variable, by number or name |
+| `game.mission_timer()` | The frames left, or `nil` when the timer is off |
+| `game.start_mission_timer(frames)`, `game.stop_mission_timer()` | Shows or hides the timer |
+| `game.set_free_radar(on)` | Gives everyone radar without a radar building |
+| `world.reinforce(team, waypoint)` | `true` when the reinforcements arrive; the waypoint is optional |
+| `world.light()`, `world.set_light(n)` | The light level from 0 to 200, where 100 is normal; the map changes to it step by step, and during an ion storm only after the storm |
+
+A disabled trigger does not run when a script fires it.
+
+`run_action` takes the action's number in the map editor and the values that the editor asks for:
+
+| Option | For actions that need |
+| --- | --- |
+| `value` | A number, `true` or `false`, or the name of an animation, weapon, sound, voice, song, movie, superweapon or mission |
+| `waypoint` | A place |
+| `house` | A house |
+| `team`, `trigger`, `tag` | The name of one |
+| `building` | The building type of the "create building" action |
+| `p3`, `p4`, `p5`, `p6` | The extra numbers, such as the amount of credits |
+
+It raises an error when a value is missing or wrong. It also refuses the actions that work on the
+object the trigger is attached to, because the object has functions for that, and the actions for
+full-screen movies, zooming and the size of the map. A voice, song or movie that a player does
+not have is skipped for that player.
 
 ### Rules
 
@@ -247,9 +344,16 @@ A cell kept in `state` loses its methods. Get them back with `world.cell(state.s
 
 | Value | Fields and methods |
 | --- | --- |
-| Type | `name`, `cost`, `max_health`, `sight`, `ammo`, `passengers`, `tech_level`, `weapon(slot)` |
+| Type | `name`, `kind`, `cost`, `max_health`, `armor`, `speed`, `sight`, `ammo`, `passengers`, `tech_level`, `build_limit`, `flight_level`, `deploys_into`, `prerequisites()`, `weapon(slot)` |
+| Building type | Also `power`, `power_drain`, `width`, `height`, `upgrades`, `is_factory`, `is_refinery`, `is_radar`, `is_wall`; other types have `nil` there |
 | Weapon | `name`, `damage`, `reload` in frames, `range` with 256 to a cell, `warhead` |
 | Warhead | `name`, `percent_against(type)` |
+| Country | `name`, `full_name`, `side`, `armor`, `firepower`, `cost`, `build_time`, `can_build(type)` |
+| Side | `name`, `power_plant`, `crew`, `engineer`, `technician`, `hunter_seeker` |
+
+`rules.country(name)` returns a country, or `nil`. A country's four bonuses are percentages, and
+`can_build` reads only the type's `Owner=` line. `prerequisites()` lists building names, and
+group names such as `"POWER"`.
 
 Types, weapons and warheads also have `ini(key)`, which reads a value that you add to their section
 of the rules. Start the line with `Lua.`, and leave that out in the script:
@@ -283,6 +387,20 @@ the values it started with.
 | `world.ion_cannon(cell)` | Needs no superweapon |
 | `world.ion_storm(frames)` | `true` when a storm started, `false` when one is already active |
 | `world.end_ion_storm()` | Ends the storm |
+| `world.animation(name, cell)` | Plays an animation that does no damage |
+| `world.emp(cell, radius, frames)` | An EMP blast, with the radius in cells |
+| `house:play_sound(name, cell)` | Plays a sound for that house's player only; the cell is optional |
+| `house:speak(name)` | Plays an EVA voice for that house's player only |
+| `house:radar_ping(cell, kind)` | `"combat"`, `"noncombat"`, `"dropzone"`, `"base_attacked"`, `"harvester_attacked"` or `"enemy_sensed"` |
+
+A sound or voice that does not exist is written to the debug log and raises no error.
+
+## Testing the functions
+
+`apitest.lua` tries most of the engine functions in a real match. List it alone under `[Scripts]`,
+start a skirmish against one computer player and wait two minutes. The debug log then has a line
+such as `API TEST passengers: PASS` for every test. A test that has neither `PASS` nor `FAIL`
+stopped with an error, which is in the log too. The last test defeats the computer player.
 
 ## Testing saved matches
 

@@ -13,11 +13,16 @@
 
 #include "luaapi.h"
 
+#include "_map.h"
+#include "_rules.h"
 #include "building.h"
 #include "builtype.h"
+#include "cell.h"
 #include "factory.h"
 #include "globals.h"
 #include "house.h"
+#include "mouse.h"
+#include "rules.h"
 #include "techno.h"
 #include "techtype.h"
 
@@ -100,6 +105,126 @@ int Building_Set_Primary(lua_State * lua)
 		building->Toggle_Primary();
 	}
 	return(Push_Result(lua, building->IsLeader));
+}
+
+
+int Building_Power_Output(lua_State * lua)
+{
+	lua_pushinteger(lua, Check_Building(lua, 1)->Power_Output());
+	return(1);
+}
+
+
+int Building_Power_Drain(lua_State * lua)
+{
+	lua_pushinteger(lua, Check_Building(lua, 1)->Power_Drain());
+	return(1);
+}
+
+
+int Building_Upgrades(lua_State * lua)
+{
+	BuildingClass const * const building = Check_Building(lua, 1);
+	lua_newtable(lua);
+	int count = 0;
+	for (BuildingTypeClass const * const upgrade : building->Upgrades) {
+		if (upgrade != nullptr) {
+			lua_pushstring(lua, upgrade->Name());
+			lua_rawseti(lua, -2, ++count);
+		}
+	}
+	return(1);
+}
+
+
+int Building_Add_Upgrade(lua_State * lua)
+{
+	TechnoTypeClass const * const type = Check_Type(lua, 2);
+	if (type->Fetch_RTTI() != RTTI_BUILDINGTYPE) {
+		return(luaL_error(lua, "%s is not a building upgrade", type->Name()));
+	}
+	BuildingTypeClass const * const upgrade = static_cast<BuildingTypeClass const *>(type);
+	BuildingClass * const building = Check_Building(lua, 1);
+	Begin_Change(lua, "add_upgrade", building->Fetch_ID(), type->Name());
+	if (building->IsInLimbo || upgrade->PowersUpBuilding.empty() || !building->Can_Upgrade(upgrade, building->House)) {
+		return(Push_Result(lua, false));
+	}
+
+	// The engine writes to the upgrade list even when the building type has no room in it.
+	if (building->UpgradeLevel >= building->Class->Upgrades && building->Class != Rule->WallTower) {
+		return(Push_Result(lua, false));
+	}
+
+	// Placing the upgrade on the building installs it, and deletes the object placed.
+	int const level = building->UpgradeLevel;
+	BuildingClass * const object = new BuildingClass(upgrade, building->House);
+	if (!object->Unlimbo(building->Center_Coord())) {
+		delete object;
+	}
+	return(Push_Result(lua, building->UpgradeLevel > level));
+}
+
+
+int Building_Remove_Upgrade(lua_State * lua)
+{
+	BuildingClass * const building = Check_Building(lua, 1);
+	Begin_Change(lua, "remove_upgrade", {building->Fetch_ID()});
+	bool const isremoved = building->Remove_Upgrade();
+	if (isremoved) {
+		building->House->RecalcPower = true;
+		building->House->RecalcRadar = true;
+		building->House->IsRecalcNeeded = true;
+		Adjust_House_Power(building->House);
+	}
+	return(Push_Result(lua, isremoved));
+}
+
+
+int Building_Is_Gate_Open(lua_State * lua)
+{
+	BuildingClass const * const building = Check_Building(lua, 1);
+	return(Push_Result(lua, building->Class->IsGate && building->Is_Gate_Open()));
+}
+
+
+// The gate closes again by itself.
+int Building_Open_Gate(lua_State * lua)
+{
+	BuildingClass * const building = Check_Building(lua, 1);
+	Begin_Change(lua, "open_gate", {building->Fetch_ID()});
+	if (!building->Class->IsGate || building->IsInLimbo) {
+		return(Push_Result(lua, false));
+	}
+	building->Open_Gate();
+	return(Push_Result(lua, true));
+}
+
+
+int Building_Rally_Point(lua_State * lua)
+{
+	Push_Target(lua, Check_Building(lua, 1)->ArchiveTarget);
+	return(1);
+}
+
+
+int Building_Set_Rally_Point(lua_State * lua)
+{
+	Cell const cell = Check_Cell(lua, 2);
+	BuildingClass * const building = Check_Building(lua, 1);
+	Begin_Change(lua, "set_rally_point", building->Fetch_ID(), cell);
+	building->Assign_Archive_Target(&Map[cell]);
+	return(0);
+}
+
+
+int Building_Undeploy(lua_State * lua)
+{
+	BuildingClass * const building = Check_Building(lua, 1);
+	Begin_Change(lua, "undeploy", {building->Fetch_ID()});
+	if (!building->IsInLimbo) {
+		building->Undeploy();
+	}
+	return(Push_Result(lua, building->IsUndeploying));
 }
 
 
@@ -209,12 +334,22 @@ int Factory_Cancel(lua_State * lua)
 
 
 constexpr luaL_Reg BUILDING_METHODS[] = {
+	{"add_upgrade", Building_Add_Upgrade},
+	{"is_gate_open", Building_Is_Gate_Open},
 	{"is_powered", Building_Is_Powered},
+	{"open_gate", Building_Open_Gate},
+	{"power_drain", Building_Power_Drain},
+	{"power_output", Building_Power_Output},
+	{"rally_point", Building_Rally_Point},
+	{"remove_upgrade", Building_Remove_Upgrade},
 	{"repair", Building_Repair},
 	{"sell", Building_Sell},
 	{"set_primary", Building_Set_Primary},
+	{"set_rally_point", Building_Set_Rally_Point},
 	{"turn_off", Building_Turn_Off},
 	{"turn_on", Building_Turn_On},
+	{"undeploy", Building_Undeploy},
+	{"upgrades", Building_Upgrades},
 	{nullptr, nullptr},
 };
 

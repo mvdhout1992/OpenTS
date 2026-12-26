@@ -21,6 +21,7 @@
 #include "house.h"
 #include "mouse.h"
 #include "target.h"
+#include "teamtype.h"
 #include "techno.h"
 #include "techtype.h"
 
@@ -157,6 +158,21 @@ int Check_Range(lua_State * lua, int index, int low, int high)
 }
 
 
+TeamTypeClass * Check_Team_Type(lua_State * lua, char const * name)
+{
+	TeamTypeClass * const type = TeamTypeClass::From_Name(name);
+	if (type == nullptr) {
+		luaL_error(lua, "there is no team type named '%s'", name);
+	}
+
+	// The engine reads both without checking them.
+	if (type->TaskForce == nullptr || type->Script == nullptr) {
+		luaL_error(lua, "team type '%s' has no task force or no script", name);
+	}
+	return(type);
+}
+
+
 void Push_House(lua_State * lua, HouseClass const * house)
 {
 	if (house == nullptr) {
@@ -185,6 +201,37 @@ void Push_Cell(lua_State * lua, Cell const & cell)
 	} else {
 		lua_pushnil(lua);
 	}
+}
+
+
+void Push_Target(lua_State * lua, AbstractClass const * target)
+{
+	if (target != nullptr && target->Is_Techno()) {
+		Push_Techno(lua, static_cast<TechnoClass const *>(target));
+	} else if (target != nullptr && target->RTTI == RTTI_CELL) {
+		Push_Cell(lua, static_cast<CellClass const *>(target)->CellID);
+	} else {
+		lua_pushnil(lua);
+	}
+}
+
+
+void Push_Type(lua_State * lua, TechnoTypeClass const * type)
+{
+	for (int index = 0; index < TechnoTypes.Count() && type != nullptr; index++) {
+		if (TechnoTypes[index] == type) {
+			Script::Push_Handle(lua, TYPE_TYPE, index);
+			return;
+		}
+	}
+	lua_pushnil(lua);
+}
+
+
+int Push_Percent(lua_State * lua, double bias)
+{
+	lua_pushinteger(lua, int(bias * 100.0 + 0.5));
+	return(1);
 }
 
 

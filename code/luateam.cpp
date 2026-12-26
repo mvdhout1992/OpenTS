@@ -56,16 +56,7 @@ int House_Create_Team(lua_State * lua)
 {
 	std::string const name = luaL_checkstring(lua, 2);
 	HouseClass * const house = Check_House(lua, 1);
-	TeamTypeClass const * const type = TeamTypeClass::From_Name(name.c_str());
-	if (type == nullptr) {
-		return(luaL_error(lua, "there is no team type named '%s'", name.c_str()));
-	}
-
-	// The engine reads both without checking them.
-	if (type->TaskForce == nullptr || type->Script == nullptr) {
-		return(luaL_error(lua, "team type '%s' has no task force or no script", name.c_str()));
-	}
-
+	TeamTypeClass const * const type = Check_Team_Type(lua, name.c_str());
 	Begin_Change(lua, "create_team", house->HeapID, name);
 	TeamClass * const team = type->Create_One_Of(house);
 	if (team == nullptr) {

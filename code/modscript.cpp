@@ -36,6 +36,8 @@
 #include "team.h"
 #include "unit.h"
 #include "techtype.h"
+#include "trigger.h"
+#include "trigtype.h"
 #include "warhead.h"
 #include "weapon.h"
 
@@ -305,10 +307,12 @@ void GameHostClass::Add_Types(lua_State * lua)
 {
 	LuaApi::Add_Building_Types(lua);
 	LuaApi::Add_Cell_Types(lua);
+	LuaApi::Add_Effect_Types(lua);
 	LuaApi::Add_House_Types(lua);
 	LuaApi::Add_Rules_Types(lua);
 	LuaApi::Add_Super_Types(lua);
 	LuaApi::Add_Team_Types(lua);
+	LuaApi::Add_Trigger_Types(lua);
 	LuaApi::Add_Unit_Types(lua);
 }
 
@@ -316,9 +320,11 @@ void GameHostClass::Add_Types(lua_State * lua)
 void GameHostClass::Add_Functions(lua_State * lua)
 {
 	LuaApi::Add_Cell_Functions(lua);
+	LuaApi::Add_Effect_Functions(lua);
 	LuaApi::Add_Rules_Functions(lua);
 	LuaApi::Add_Super_Functions(lua);
 	LuaApi::Add_Team_Functions(lua);
+	LuaApi::Add_Trigger_Functions(lua);
 }
 
 
@@ -681,6 +687,30 @@ void Captured(BuildingClass const & building, HouseClass const & oldhouse)
 	event.Fields.emplace_back("object", Script::ObjectType{building.Fetch_ID()});
 	event.Fields.emplace_back("old_house", Script::HouseType{oldhouse.HeapID});
 	event.Fields.emplace_back("new_house", Script::HouseType{building.House->HeapID});
+	Runtime->Queue(std::move(event));
+}
+
+
+/// <summary>
+/// Tells the scripts that a map trigger runs its actions.
+/// </summary>
+/// <param name="object">What set it off, or NULL.</param>
+/// <param name="cell">Where it was set off, or CELL_NONE.</param>
+void Triggered(TriggerClass const & trigger, ObjectClass const * object, Cell const & cell)
+{
+	if (!Is_Wanted(Script::EventKind::TRIGGER)) {
+		return;
+	}
+	Script::EventType event = Make_Event(Script::EventKind::TRIGGER);
+	event.Fields.emplace_back("name", std::string(trigger.Class->Full_Name()));
+	event.Fields.emplace_back("code", std::string(trigger.Class->Name()));
+	event.Fields.emplace_back("house", Script::HouseType{trigger.Class->House->HeapID});
+	if (object != nullptr && object->IsActive && object->Is_Techno()) {
+		event.Fields.emplace_back("object", Script::ObjectType{object->Fetch_ID()});
+	}
+	if (cell != CELL_NONE && Is_On_Map(To_Cell(cell))) {
+		event.Fields.emplace_back("cell", To_Cell(cell));
+	}
 	Runtime->Queue(std::move(event));
 }
 

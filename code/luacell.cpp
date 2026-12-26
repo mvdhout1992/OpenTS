@@ -18,8 +18,10 @@
 #include "cell.h"
 #include "conquer.h"
 #include "globals.h"
+#include "isotype.h"
 #include "mouse.h"
 #include "overlay.h"
+#include "overtype.h"
 #include "scenario.h"
 #include "techno.h"
 #include "tiberium.h"
@@ -127,7 +129,115 @@ int Cell_Is_Buildable(lua_State * lua)
 }
 
 
+int Cell_Height(lua_State * lua)
+{
+	lua_pushinteger(lua, Map[Check_Cell(lua, 1)].Height);
+	return(1);
+}
+
+
+int Cell_Has_Bridge(lua_State * lua)
+{
+	return(Push_Result(lua, Map[Check_Cell(lua, 1)].Is_Bridge_Here()));
+}
+
+
+int Cell_Has_Tunnel(lua_State * lua)
+{
+	return(Push_Result(lua, Map[Check_Cell(lua, 1)].Has_Tunnel()));
+}
+
+
+int Cell_Is_Shrouded(lua_State * lua)
+{
+	Cell const cell = Check_Cell(lua, 1);
+	return(Push_Result(lua, Map.Is_Shrouded(Map[cell].Cell_Coord(), Check_House(lua, 2))));
+}
+
+
+int Cell_Is_Fogged(lua_State * lua)
+{
+	Cell const cell = Check_Cell(lua, 1);
+	return(Push_Result(lua, Map.Is_Fogged(Map[cell].Cell_Coord(), Check_House(lua, 2))));
+}
+
+
+bool Has_Wall(CellClass const & cell)
+{
+	return(cell.Overlay != OVERLAY_NONE && OverlayTypes[cell.Overlay]->IsWall);
+}
+
+
+int Cell_Has_Wall(lua_State * lua)
+{
+	return(Push_Result(lua, Has_Wall(Map[Check_Cell(lua, 1)])));
+}
+
+
+int Cell_Destroy_Wall(lua_State * lua)
+{
+	Cell const cell = Check_Cell(lua, 1);
+	Begin_Change(lua, "destroy_wall", 0, cell);
+	bool const iswall = Has_Wall(Map[cell]);
+	if (iswall) {
+		Map[cell].Reduce_Wall(-1);
+	}
+	return(Push_Result(lua, iswall));
+}
+
+
+// One call can damage a section without breaking it.
+int Cell_Damage_Bridge(lua_State * lua)
+{
+	Cell const cell = Check_Cell(lua, 1);
+	Begin_Change(lua, "damage_bridge", 0, cell);
+	return(Push_Result(lua, Map.Damage_Bridge(cell)));
+}
+
+
+int Cell_Repair_Bridge(lua_State * lua)
+{
+	Cell const cell = Check_Cell(lua, 1);
+	Begin_Change(lua, "repair_bridge", 0, cell);
+	bool const isbroken = Map.Can_Repair_Bridge(cell);
+	if (isbroken) {
+		bool istrain = false;
+		for (int y = -2; y <= 2; y++) {
+			for (int x = -2; x <= 2; x++) {
+				IsometricTileType const tile = Map[Cell(cell.X + x, cell.Y + y)].ITType;
+				istrain = istrain || (tile >= IsometricTileTypeClass::TrainBridgeSet && tile < IsometricTileTypeClass::TrainBridgeSet + TRAIN_BRIDGE_COUNT);
+			}
+		}
+		if (istrain) {
+			Map.Repair_Train_Bridge(cell);
+		} else {
+			Map.Repair_Bridge(cell);
+		}
+	}
+	return(Push_Result(lua, isbroken));
+}
+
+
+// The first call cracks the ice, and the next one breaks it.
+int Cell_Crack_Ice(lua_State * lua)
+{
+	Cell const cell = Check_Cell(lua, 1);
+	Begin_Change(lua, "crack_ice", 0, cell);
+	return(Push_Result(lua, Map.Crack_Ice(&Map[cell], nullptr)));
+}
+
+
 // ---- world ----
+
+// Tells if a normal ground unit could drive between the cells.
+int World_Is_Connected(lua_State * lua)
+{
+	Cell const from = Check_Cell(lua, 1);
+	Cell const to = Check_Cell(lua, 2);
+	Script::Charge(lua, 20);
+	return(Push_Result(lua, Map.Is_Same_Cell_Zone(from, to, MZONE_NORMAL)));
+}
+
 
 // Accepts two numbers, or a cell that was kept in state.
 int World_Cell(lua_State * lua)
@@ -195,10 +305,20 @@ int World_Place_Crate(lua_State * lua)
 
 constexpr luaL_Reg CELL_METHODS[] = {
 	{"building", Cell_Building},
+	{"crack_ice", Cell_Crack_Ice},
+	{"damage_bridge", Cell_Damage_Bridge},
+	{"destroy_wall", Cell_Destroy_Wall},
+	{"has_bridge", Cell_Has_Bridge},
+	{"has_tunnel", Cell_Has_Tunnel},
+	{"has_wall", Cell_Has_Wall},
+	{"height", Cell_Height},
 	{"is_buildable", Cell_Is_Buildable},
+	{"is_fogged", Cell_Is_Fogged},
+	{"is_shrouded", Cell_Is_Shrouded},
 	{"land", Cell_Land},
 	{"place_tiberium", Cell_Place_Tiberium},
 	{"reduce_tiberium", Cell_Reduce_Tiberium},
+	{"repair_bridge", Cell_Repair_Bridge},
 	{"tiberium_value", Cell_Tiberium_Value},
 	{"unit", Cell_Unit},
 	{nullptr, nullptr},
@@ -207,6 +327,7 @@ constexpr luaL_Reg CELL_METHODS[] = {
 constexpr luaL_Reg WORLD_FUNCTIONS[] = {
 	{"cell", World_Cell},
 	{"free_cell", World_Free_Cell},
+	{"is_connected", World_Is_Connected},
 	{"place_crate", World_Place_Crate},
 	{"random_cell", World_Random_Cell},
 	{"waypoint", World_Waypoint},

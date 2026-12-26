@@ -18,13 +18,17 @@
 
 #include "script/scriptbind.h"
 
+#include "vox.hh"
+
 #include <initializer_list>
 #include <string>
 
+class AbstractClass;
 class BuildingClass;
 class Cell;
 class FootClass;
 class HouseClass;
+class TeamTypeClass;
 class TechnoClass;
 class TechnoTypeClass;
 
@@ -53,9 +57,22 @@ namespace LuaApi
 
 	int Check_Range(lua_State * lua, int index, int low, int high);
 
+	// Raises a Lua error when the engine could not use the team type.
+	TeamTypeClass * Check_Team_Type(lua_State * lua, char const * name);
+
+	// Returns VOX_NONE when there is no such voice.
+	VoxType Speech_From_Name(char const * name);
+
 	void Push_House(lua_State * lua, HouseClass const * house);
 	void Push_Techno(lua_State * lua, TechnoClass const * techno);
 	void Push_Cell(lua_State * lua, Cell const & cell);
+
+	// Pushes an object or a cell, and nil for anything else that a unit can aim at.
+	void Push_Target(lua_State * lua, AbstractClass const * target);
+	void Push_Type(lua_State * lua, TechnoTypeClass const * type);
+
+	// Pushes a bonus such as 1.5 as a whole percentage.
+	int Push_Percent(lua_State * lua, double bias);
 	int Push_Result(lua_State * lua, bool result);
 
 	// Records the call for the out-of-sync report before it changes the game.
@@ -68,14 +85,18 @@ namespace LuaApi
 
 	void Add_Building_Types(lua_State * lua);
 	void Add_Cell_Types(lua_State * lua);
+	void Add_Effect_Types(lua_State * lua);
 	void Add_House_Types(lua_State * lua);
 	void Add_Rules_Types(lua_State * lua);
 	void Add_Super_Types(lua_State * lua);
 	void Add_Team_Types(lua_State * lua);
+	void Add_Trigger_Types(lua_State * lua);
 	void Add_Unit_Types(lua_State * lua);
 
 	void Add_Cell_Functions(lua_State * lua);
+	void Add_Effect_Functions(lua_State * lua);
 	void Add_Rules_Functions(lua_State * lua);
 	void Add_Super_Functions(lua_State * lua);
 	void Add_Team_Functions(lua_State * lua);
+	void Add_Trigger_Functions(lua_State * lua);
 }

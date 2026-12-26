@@ -21,9 +21,12 @@
 
 class BuildingClass;
 class CCINIClass;
+class Cell;
 class HouseClass;
+class ObjectClass;
 class SaveStreamClass;
 class TechnoClass;
+class TriggerClass;
 class WarheadTypeClass;
 
 namespace StateHash
@@ -54,6 +57,7 @@ namespace ModScript
 	void Created(TechnoClass const & object);
 	void Replaced(TechnoClass const & object, TechnoClass const & replacement);
 	void Captured(BuildingClass const & building, HouseClass const & oldhouse);
+	void Triggered(TriggerClass const & trigger, ObjectClass const * object, Cell const & cell);
 	void House_Defeated(HouseClass const & house);
 
 	bool Is_Running(void);

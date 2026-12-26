@@ -51,6 +51,7 @@
 #include "globals.h"
 #include "house.h"
 #include "houstype.h"
+#include "modscript.h"
 #include "savestream.h"
 #include "scenario.h"
 #include "sun.h"
@@ -335,6 +336,8 @@ bool TriggerClass::Spring(ObjectClass * object, Cell cell)
 	if (Class->House == NULL) {
 		return(false);
 	}
+
+	ModScript::Triggered(*this, object, cell);
 
 	bool done = false;
 	TActionClass * taction = Class->FirstAction;

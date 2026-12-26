@@ -352,7 +352,7 @@ TEST_CASE("the example mod pays and doubles bounties")
 
 TEST_CASE("the examples for the engine functions load")
 {
-	for (char const * const name : {"hill.lua", "savetest.lua", "unitshield.lua"}) {
+	for (char const * const name : {"hill.lua", "savetest.lua", "unitshield.lua", "apitest.lua"}) {
 		MatchType match({{name, Example(name)}});
 		CHECK_MESSAGE(match.IsLoaded, match.Error);
 	}
@@ -762,6 +762,23 @@ TEST_CASE("each script has its own data for an object")
 	match.Host.Damage(id, 0, 10);
 	match.Frame();
 	CHECK(match.Host.Lines == std::vector<std::string>{"a.lua: 1", "b.lua: 2"});
+}
+
+
+TEST_CASE("a map trigger reaches the scripts with its name")
+{
+	MatchType match({{"t.lua", "on('trigger', function(e) print(e.name, e.code, e.house.id, e.object, e.cell and e.cell.x) end)"}});
+	match.Start();
+	EventType event;
+	event.Kind = EventKind::TRIGGER;
+	event.Fields.emplace_back("name", std::string("Ambush"));
+	event.Fields.emplace_back("code", std::string("01000007"));
+	event.Fields.emplace_back("house", HouseType{1});
+	match.Runtime->Queue(event);
+	event.Fields.emplace_back("cell", CellType{4, 5});
+	match.Runtime->Queue(event);
+	match.Frame();
+	CHECK(match.Host.Lines == std::vector<std::string>{"t.lua: Ambush 01000007 1 nil nil", "t.lua: Ambush 01000007 1 nil 4"});
 }
 
 

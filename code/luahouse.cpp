@@ -14,6 +14,7 @@
 #include "luaapi.h"
 
 #include "_map.h"
+#include "building.h"
 #include "globals.h"
 #include "house.h"
 #include "houstype.h"
@@ -167,6 +168,120 @@ int House_Win(lua_State * lua)
 }
 
 
+int House_Enemy(lua_State * lua)
+{
+	HouseClass const * const house = Check_House(lua, 1);
+	Push_House(lua, Find_House(house->Enemy));
+	return(1);
+}
+
+
+int House_Kills(lua_State * lua)
+{
+	lua_pushinteger(lua, Check_House(lua, 1)->Total_Kills());
+	return(1);
+}
+
+
+int House_Losses(lua_State * lua)
+{
+	HouseClass const * const house = Check_House(lua, 1);
+	lua_pushinteger(lua, house->UnitsLost + house->BuildingsLost);
+	return(1);
+}
+
+
+// Lets the computer create teams from the map's AI triggers.
+int House_Set_AI_Triggers(lua_State * lua)
+{
+	luaL_checktype(lua, 2, LUA_TBOOLEAN);
+	bool const ison = lua_toboolean(lua, 2) != 0;
+	HouseClass * const house = Check_House(lua, 1);
+	Begin_Change(lua, "set_ai_triggers", {house->HeapID, ison});
+	house->IsAITriggersOn = ison;
+	return(0);
+}
+
+
+int House_Set_Base_Building(lua_State * lua)
+{
+	luaL_checktype(lua, 2, LUA_TBOOLEAN);
+	bool const ison = lua_toboolean(lua, 2) != 0;
+	HouseClass * const house = Check_House(lua, 1);
+	Begin_Change(lua, "set_base_building", {house->HeapID, ison});
+	house->IsBaseBuilding = ison;
+	if (ison && house->ConYards.Count() > 0) {
+		Cell const cell = house->ConYards[0]->Get_Coord().As_Cell();
+		house->Center = Coord(cell);
+		house->Base.PlacementCenter = cell;
+	}
+	return(0);
+}
+
+
+int House_Sell_All(lua_State * lua)
+{
+	HouseClass * const house = Check_House(lua, 1);
+	Begin_Change(lua, "sell_all", {house->HeapID});
+	house->Fire_Sale();
+	return(0);
+}
+
+
+int House_Hunt(lua_State * lua)
+{
+	HouseClass * const house = Check_House(lua, 1);
+	Begin_Change(lua, "hunt", {house->HeapID});
+	house->All_To_Hunt();
+	return(0);
+}
+
+
+int House_Cost(lua_State * lua)
+{
+	return(Push_Percent(lua, Check_House(lua, 1)->CostBias));
+}
+
+
+int House_Build_Time(lua_State * lua)
+{
+	return(Push_Percent(lua, Check_House(lua, 1)->BuildSpeedBias));
+}
+
+
+int House_Set_Cost(lua_State * lua)
+{
+	int const percent = Check_Range(lua, 2, 1, 10000);
+	HouseClass * const house = Check_House(lua, 1);
+	Begin_Change(lua, "set_cost", {house->HeapID, percent});
+	house->CostBias = percent / 100.0;
+	return(0);
+}
+
+
+int House_Set_Build_Time(lua_State * lua)
+{
+	int const percent = Check_Range(lua, 2, 1, 10000);
+	HouseClass * const house = Check_House(lua, 1);
+	Begin_Change(lua, "set_build_time", {house->HeapID, percent});
+	house->BuildSpeedBias = percent / 100.0;
+	return(0);
+}
+
+
+// An observer and a defeated player keep the whole map.
+int House_Shroud_Map(lua_State * lua)
+{
+	HouseClass * const house = Check_House(lua, 1);
+	Begin_Change(lua, "shroud_map", {house->HeapID});
+	if (house->Sees_Whole_Map()) {
+		return(Push_Result(lua, false));
+	}
+	Map.Shroud_The_Map(house);
+	return(Push_Result(lua, true));
+}
+
+
 int House_Reveal_Map(lua_State * lua)
 {
 	HouseClass * const house = Check_House(lua, 1);
@@ -178,15 +293,27 @@ int House_Reveal_Map(lua_State * lua)
 
 constexpr luaL_Reg METHODS[] = {
 	{"base_cell", House_Base_Cell},
+	{"build_time", House_Build_Time},
+	{"cost", House_Cost},
 	{"count", House_Count},
 	{"defeat", House_Defeat},
+	{"enemy", House_Enemy},
+	{"hunt", House_Hunt},
 	{"is_ally", House_Is_Ally},
+	{"kills", House_Kills},
+	{"losses", House_Losses},
 	{"make_ally", House_Make_Ally},
 	{"make_enemy", House_Make_Enemy},
 	{"power_drain", House_Power_Drain},
 	{"power_output", House_Power_Output},
 	{"reveal_map", House_Reveal_Map},
 	{"score", House_Score},
+	{"sell_all", House_Sell_All},
+	{"set_ai_triggers", House_Set_AI_Triggers},
+	{"set_base_building", House_Set_Base_Building},
+	{"set_build_time", House_Set_Build_Time},
+	{"set_cost", House_Set_Cost},
+	{"shroud_map", House_Shroud_Map},
 	{"win", House_Win},
 	{nullptr, nullptr},
 };

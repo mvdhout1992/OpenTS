@@ -16,17 +16,29 @@
 
 #include "_warhead.h"
 #include "_weapon.h"
+#include "armortype.h"
+#include "builtype.h"
 #include "globals.h"
+#include "house.h"
+#include "houstype.h"
+#include "infatype.h"
 #include "modscript.h"
+#include "side.h"
 #include "techtype.h"
+#include "typelist.h"
+#include "unittype.h"
 #include "warhead.h"
 #include "weapon.h"
+
+#include <iterator>
 
 namespace LuaApi
 {
 
 namespace {
 
+constexpr char const * COUNTRY_TYPE = "country";
+constexpr char const * SIDE_TYPE = "side";
 constexpr char const * WARHEAD_TYPE = "warhead";
 constexpr char const * WEAPON_TYPE = "weapon";
 
@@ -122,6 +134,178 @@ int Type_Weapon(lua_State * lua)
 }
 
 
+// The fields below are nil for a type that is not a building.
+BuildingTypeClass const * Self_As_Building(lua_State * lua)
+{
+	TechnoTypeClass const & type = Check_Self(lua);
+	return(type.Fetch_RTTI() == RTTI_BUILDINGTYPE ? static_cast<BuildingTypeClass const *>(&type) : nullptr);
+}
+
+
+int Push_Building_Number(lua_State * lua, int (*read)(BuildingTypeClass const & type))
+{
+	BuildingTypeClass const * const type = Self_As_Building(lua);
+	if (type == nullptr) {
+		lua_pushnil(lua);
+	} else {
+		lua_pushinteger(lua, read(*type));
+	}
+	return(1);
+}
+
+
+int Push_Building_Flag(lua_State * lua, bool (*read)(BuildingTypeClass const & type))
+{
+	BuildingTypeClass const * const type = Self_As_Building(lua);
+	if (type == nullptr) {
+		lua_pushnil(lua);
+	} else {
+		lua_pushboolean(lua, read(*type));
+	}
+	return(1);
+}
+
+
+int Type_Kind(lua_State * lua)
+{
+	switch (Check_Self(lua).Fetch_RTTI()) {
+		case RTTI_AIRCRAFTTYPE: lua_pushliteral(lua, "aircraft"); break;
+		case RTTI_BUILDINGTYPE: lua_pushliteral(lua, "building"); break;
+		case RTTI_INFANTRYTYPE: lua_pushliteral(lua, "infantry"); break;
+		default:                lua_pushliteral(lua, "vehicle"); break;
+	}
+	return(1);
+}
+
+
+int Type_Armor(lua_State * lua)
+{
+	int const armor = Check_Self(lua).Armor;
+	if (armor < 0 || armor >= ArmorTypes.Count()) {
+		lua_pushnil(lua);
+	} else {
+		lua_pushstring(lua, ArmorTypes[armor]->Name());
+	}
+	return(1);
+}
+
+
+int Type_Deploys_Into(lua_State * lua)
+{
+	Push_Type(lua, Check_Self(lua).DeploysInto);
+	return(1);
+}
+
+
+// Lists building names, and the names of groups such as "POWER" as the rules write them.
+int Type_Prerequisites(lua_State * lua)
+{
+	static constexpr char const * GROUPS[] = {"POWER", "FACTORY", "BARRACKS", "RADAR", "TECH", "GDIFACTORY", "NODFACTORY"};
+	static_assert(STRUCT_G_NODFACTORY == -int(std::size(GROUPS)));
+	TypeList<int> const & list = Check_Self(lua).Prerequisite;
+	lua_newtable(lua);
+	int count = 0;
+	for (int index = 0; index < list.Count(); index++) {
+		int const entry = list[index];
+		char const * name = nullptr;
+		if (entry >= 0 && entry < BuildingTypes.Count()) {
+			name = BuildingTypes[entry]->Name();
+		} else if (entry < 0 && entry >= STRUCT_G_NODFACTORY) {
+			name = GROUPS[-entry - 1];
+		}
+		if (name != nullptr) {
+			lua_pushstring(lua, name);
+			lua_rawseti(lua, -2, ++count);
+		}
+	}
+	return(1);
+}
+
+
+// ---- Countries and sides ----
+
+HouseTypeClass const & Check_Country(lua_State * lua)
+{
+	return(Check_Entry(lua, COUNTRY_TYPE, HouseTypes));
+}
+
+
+SideClass const & Check_Side(lua_State * lua)
+{
+	return(Check_Entry(lua, SIDE_TYPE, Sides));
+}
+
+
+int House_Country(lua_State * lua)
+{
+	Push_Entry<HouseTypeClass>(lua, COUNTRY_TYPE, HouseTypes, Check_House(lua, 1)->Class);
+	return(1);
+}
+
+
+int Rules_Country(lua_State * lua)
+{
+	char const * const name = luaL_checkstring(lua, 1);
+	Script::Charge(lua, 20);
+	for (int index = 0; index < HouseTypes.Count(); index++) {
+		if (stricmp(HouseTypes[index]->Name(), name) == 0) {
+			Script::Push_Handle(lua, COUNTRY_TYPE, index);
+			return(1);
+		}
+	}
+	lua_pushnil(lua);
+	return(1);
+}
+
+
+int Country_Name(lua_State * lua)
+{
+	lua_pushstring(lua, Check_Country(lua).Name());
+	return(1);
+}
+
+
+int Country_Full_Name(lua_State * lua)
+{
+	lua_pushstring(lua, Check_Country(lua).Full_Name());
+	return(1);
+}
+
+
+int Country_Side(lua_State * lua)
+{
+	int const side = Check_Country(lua).Side;
+	if (side < 0 || side >= Sides.Count()) {
+		lua_pushnil(lua);
+	} else {
+		Script::Push_Handle(lua, SIDE_TYPE, side);
+	}
+	return(1);
+}
+
+
+int Country_Can_Build(lua_State * lua)
+{
+	TechnoTypeClass const & type = *Check_Type(lua, 2);
+	int const country = Check_Country(lua).House;
+	return(Push_Result(lua, country >= 0 && country < 32 && (unsigned(type.Get_Ownable()) >> country & 1) != 0));
+}
+
+
+int Side_Name(lua_State * lua)
+{
+	lua_pushstring(lua, Check_Side(lua).Name());
+	return(1);
+}
+
+
+int Push_Side_Type(lua_State * lua, TechnoTypeClass const * type)
+{
+	Push_Type(lua, type);
+	return(1);
+}
+
+
 // ---- Weapons and warheads ----
 
 int Weapon_Name(lua_State * lua)
@@ -185,24 +369,76 @@ int Warhead_Percent_Against(lua_State * lua)
 
 
 constexpr luaL_Reg RULES_FUNCTIONS[] = {
+	{"country", Rules_Country},
 	{"type", Rules_Type},
 	{nullptr, nullptr},
 };
 
 constexpr luaL_Reg TYPE_METHODS[] = {
 	{"ini", [](lua_State * lua) {return(Push_Rules_Key(lua, Check_Self(lua).Name()));}},
+	{"prerequisites", Type_Prerequisites},
 	{"weapon", Type_Weapon},
 	{nullptr, nullptr},
 };
 
 constexpr luaL_Reg TYPE_FIELDS[] = {
 	{"ammo", [](lua_State * lua) {return(Push_Number(lua, Check_Self(lua).MaxAmmo));}},
+	{"armor", Type_Armor},
+	{"build_limit", [](lua_State * lua) {return(Push_Number(lua, Check_Self(lua).BuildLimit));}},
 	{"cost", [](lua_State * lua) {return(Push_Number(lua, Check_Self(lua).Cost));}},
+	{"deploys_into", Type_Deploys_Into},
+	{"flight_level", [](lua_State * lua) {return(Push_Number(lua, Check_Self(lua).FlightLevel));}},
+	{"height", [](lua_State * lua) {return(Push_Building_Number(lua, [](BuildingTypeClass const & type) {return(type.Height());}));}},
+	{"is_factory", [](lua_State * lua) {return(Push_Building_Flag(lua, [](BuildingTypeClass const & type) {return(type.Is_Factory());}));}},
+	{"is_radar", [](lua_State * lua) {return(Push_Building_Flag(lua, [](BuildingTypeClass const & type) {return(type.IsRadar);}));}},
+	{"is_refinery", [](lua_State * lua) {return(Push_Building_Flag(lua, [](BuildingTypeClass const & type) {return(type.IsRefinery);}));}},
+	{"is_wall", [](lua_State * lua) {return(Push_Building_Flag(lua, [](BuildingTypeClass const & type) {return(type.IsWall);}));}},
+	{"kind", Type_Kind},
 	{"max_health", [](lua_State * lua) {return(Push_Number(lua, Check_Self(lua).MaxStrength));}},
 	{"name", Type_Name},
 	{"passengers", [](lua_State * lua) {return(Push_Number(lua, Check_Self(lua).MaxPassengers));}},
+	{"power", [](lua_State * lua) {return(Push_Building_Number(lua, [](BuildingTypeClass const & type) {return(type.Power);}));}},
+	{"power_drain", [](lua_State * lua) {return(Push_Building_Number(lua, [](BuildingTypeClass const & type) {return(type.Drain);}));}},
 	{"sight", [](lua_State * lua) {return(Push_Number(lua, Check_Self(lua).SightRange));}},
+	{"speed", [](lua_State * lua) {return(Push_Number(lua, int(Check_Self(lua).MaxSpeed)));}},
 	{"tech_level", [](lua_State * lua) {return(Push_Number(lua, Check_Self(lua).Level));}},
+	{"upgrades", [](lua_State * lua) {return(Push_Building_Number(lua, [](BuildingTypeClass const & type) {return(type.Upgrades);}));}},
+	{"width", [](lua_State * lua) {return(Push_Building_Number(lua, [](BuildingTypeClass const & type) {return(type.Width());}));}},
+	{nullptr, nullptr},
+};
+
+constexpr luaL_Reg HOUSE_METHODS[] = {
+	{"country", House_Country},
+	{nullptr, nullptr},
+};
+
+constexpr luaL_Reg COUNTRY_METHODS[] = {
+	{"can_build", Country_Can_Build},
+	{nullptr, nullptr},
+};
+
+constexpr luaL_Reg COUNTRY_FIELDS[] = {
+	{"armor", [](lua_State * lua) {return(Push_Percent(lua, Check_Country(lua).ArmorBias));}},
+	{"build_time", [](lua_State * lua) {return(Push_Percent(lua, Check_Country(lua).BuildSpeedBias));}},
+	{"cost", [](lua_State * lua) {return(Push_Percent(lua, Check_Country(lua).CostBias));}},
+	{"firepower", [](lua_State * lua) {return(Push_Percent(lua, Check_Country(lua).FirepowerBias));}},
+	{"full_name", Country_Full_Name},
+	{"name", Country_Name},
+	{"side", Country_Side},
+	{nullptr, nullptr},
+};
+
+constexpr luaL_Reg SIDE_METHODS[] = {
+	{nullptr, nullptr},
+};
+
+constexpr luaL_Reg SIDE_FIELDS[] = {
+	{"crew", [](lua_State * lua) {return(Push_Side_Type(lua, Check_Side(lua).Crew));}},
+	{"engineer", [](lua_State * lua) {return(Push_Side_Type(lua, Check_Side(lua).Engineer));}},
+	{"hunter_seeker", [](lua_State * lua) {return(Push_Side_Type(lua, Check_Side(lua).HunterSeeker));}},
+	{"name", Side_Name},
+	{"power_plant", [](lua_State * lua) {return(Push_Side_Type(lua, Check_Side(lua).RegularPowerPlant));}},
+	{"technician", [](lua_State * lua) {return(Push_Side_Type(lua, Check_Side(lua).Technician));}},
 	{nullptr, nullptr},
 };
 
@@ -237,6 +473,9 @@ constexpr luaL_Reg WARHEAD_FIELDS[] = {
 void Add_Rules_Types(lua_State * lua)
 {
 	Script::Create_Handle_Type(lua, TYPE_TYPE, TYPE_METHODS, TYPE_FIELDS);
+	Script::Create_Handle_Type(lua, COUNTRY_TYPE, COUNTRY_METHODS, COUNTRY_FIELDS);
+	Script::Create_Handle_Type(lua, SIDE_TYPE, SIDE_METHODS, SIDE_FIELDS);
+	Script::Add_Methods(lua, Script::HOUSE_TYPE, HOUSE_METHODS);
 	Script::Create_Handle_Type(lua, WEAPON_TYPE, WEAPON_METHODS, WEAPON_FIELDS);
 	Script::Create_Handle_Type(lua, WARHEAD_TYPE, WARHEAD_METHODS, WARHEAD_FIELDS);
 }
