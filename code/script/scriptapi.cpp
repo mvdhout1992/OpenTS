@@ -206,35 +206,41 @@ int State_Collect(lua_State * lua)
 
 // ---- Handles ----
 
-// Upvalue: the table of methods.
-template<char const * const & TYPE>
+// The metamethods of every kind of handle. Upvalue 1 is the name of the kind.
+char const * Upvalue_Type(lua_State * lua)
+{
+	return(lua_tostring(lua, lua_upvalueindex(1)));
+}
+
+
+// Upvalue 2 is the table of methods.
 int Handle_Index(lua_State * lua)
 {
-	int const id = Handle_ID(lua, 1, TYPE);
+	int const id = Handle_ID(lua, 1, Upvalue_Type(lua));
 	if (lua_type(lua, 2) == LUA_TSTRING && std::strcmp(lua_tostring(lua, 2), "id") == 0) {
 		lua_pushinteger(lua, id);
 		return(1);
 	}
 	lua_pushvalue(lua, 2);
-	lua_rawget(lua, lua_upvalueindex(1));
+	lua_rawget(lua, lua_upvalueindex(2));
 	return(1);
 }
 
 
-template<char const * const & TYPE>
 int Handle_Equal(lua_State * lua)
 {
-	int const * const left = static_cast<int const *>(luaL_testudata(lua, 1, TYPE));
-	int const * const right = static_cast<int const *>(luaL_testudata(lua, 2, TYPE));
+	char const * const type = Upvalue_Type(lua);
+	int const * const left = static_cast<int const *>(luaL_testudata(lua, 1, type));
+	int const * const right = static_cast<int const *>(luaL_testudata(lua, 2, type));
 	lua_pushboolean(lua, left != nullptr && right != nullptr && *left == *right);
 	return(1);
 }
 
 
-template<char const * const & TYPE>
 int Handle_Text(lua_State * lua)
 {
-	lua_pushfstring(lua, "%s %d", TYPE, Handle_ID(lua, 1, TYPE));
+	char const * const type = Upvalue_Type(lua);
+	lua_pushfstring(lua, "%s %d", type, Handle_ID(lua, 1, type));
 	return(1);
 }
 
@@ -784,17 +790,24 @@ void Hide_Metatable(lua_State * lua)
 }
 
 
-void Create_Handle_Type(lua_State * lua, char const * type, luaL_Reg const * methods, lua_CFunction index, lua_CFunction equal, lua_CFunction text)
+void Create_Handle_Type(lua_State * lua, char const * type, luaL_Reg const * methods)
 {
 	luaL_newmetatable(lua, type);
+
+	lua_pushstring(lua, type);
 	lua_newtable(lua);
 	luaL_setfuncs(lua, methods, 0);
-	lua_pushcclosure(lua, index, 1);
+	lua_pushcclosure(lua, Handle_Index, 2);
 	lua_setfield(lua, -2, "__index");
-	lua_pushcfunction(lua, equal);
-	lua_setfield(lua, -2, "__eq");
-	lua_pushcfunction(lua, text);
-	lua_setfield(lua, -2, "__tostring");
+
+	luaL_Reg const functions[] = {
+		{"__eq", Handle_Equal},
+		{"__tostring", Handle_Text},
+		{nullptr, nullptr},
+	};
+	lua_pushstring(lua, type);
+	luaL_setfuncs(lua, functions, 1);
+
 	Hide_Metatable(lua);
 	lua_pop(lua, 1);
 }
@@ -802,9 +815,9 @@ void Create_Handle_Type(lua_State * lua, char const * type, luaL_Reg const * met
 
 void Create_Types(lua_State * lua)
 {
-	Create_Handle_Type(lua, OBJECT_TYPE, OBJECT_METHODS, Handle_Index<OBJECT_TYPE>, Handle_Equal<OBJECT_TYPE>, Handle_Text<OBJECT_TYPE>);
-	Create_Handle_Type(lua, HOUSE_TYPE, HOUSE_METHODS, Handle_Index<HOUSE_TYPE>, Handle_Equal<HOUSE_TYPE>, Handle_Text<HOUSE_TYPE>);
-	Create_Handle_Type(lua, SUBSCRIPTION_TYPE, SUBSCRIPTION_METHODS, Handle_Index<SUBSCRIPTION_TYPE>, Handle_Equal<SUBSCRIPTION_TYPE>, Handle_Text<SUBSCRIPTION_TYPE>);
+	Create_Handle_Type(lua, OBJECT_TYPE, OBJECT_METHODS);
+	Create_Handle_Type(lua, HOUSE_TYPE, HOUSE_METHODS);
+	Create_Handle_Type(lua, SUBSCRIPTION_TYPE, SUBSCRIPTION_METHODS);
 
 	luaL_newmetatable(lua, STATE_TYPE);
 	luaL_Reg const functions[] = {

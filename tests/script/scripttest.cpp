@@ -633,6 +633,8 @@ TEST_CASE("dead objects give a script error")
 	CHECK(Run("local o = world.spawn('X', { house = game.house(0), cell = { x = 1, y = 1 } }) print(o == game.object(o.id), o:type(), o:cell().x, o:house().id)")
 		== "true X 1 0");
 	CHECK(Run("print(world.spawn('X', { house = game.house(0), cell = { x = -1, y = 1 } }), game.house(9))") == "nil nil");
+	CHECK(Run("print(game.object(5), game.house(1))") == "object 5 house 1");
+	CHECK(Run("print(game.object(1) == game.house(1), game.house(1) == game.house(1), game.house(1) == game.house(0))") == "false true false");
 	CHECK(Contains(Run("game.house(0).health(game.house(0))"), "nil value"));
 }
 
