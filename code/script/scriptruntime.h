@@ -1,0 +1,126 @@
+/*******************************************************************************
+ *                                O P E N  T S
+ *******************************************************************************
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright 2026 OpenTS contributors
+ *
+ * See LICENSE.md for applicable additional terms and warranty disclaimers.
+ ******************************************************************************/
+
+// Runs a mod's Lua scripts identically on every machine in a network game.
+//
+// The game queues events as things happen and calls Run_Frame once per frame, after the game
+// logic and before the frame's checksum. Only Before_Damage runs a script in the middle of
+// the game logic, and those scripts cannot change the game.
+
+#pragma once
+
+#include "script/scripthost.h"
+#include "script/scriptvalue.h"
+#include "sha256.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <span>
+#include <string>
+#include <utility>
+#include <variant>
+#include <vector>
+
+namespace Script
+{
+	enum class EventKind : std::uint8_t {
+		MATCH_START,
+		MATCH_LOADED,
+		BEFORE_DAMAGE,
+		DAMAGED,
+		DESTROYED,
+		CREATED,
+		CAPTURED,
+		HOUSE_DEFEATED,
+		TRIGGER,
+
+		COUNT
+	};
+
+	using FieldType = std::variant<std::int64_t, std::string, ObjectType, HouseType, CellType>;
+
+	struct EventType
+	{
+		EventKind Kind = EventKind::MATCH_START;
+		std::vector<std::pair<std::string, FieldType>> Fields;
+
+		// The first handler that has not run yet. It is above zero only for an event that the
+		// frame limit interrupted.
+		int NextHandler = 0;
+	};
+
+	struct SourceType
+	{
+		std::string Name;
+		std::string Text;
+	};
+
+	// Instruction limits count work, never time, so a slow machine and a fast one stop a
+	// script at the same point.
+	struct LimitsType
+	{
+		int LoadInstructions = 1000000;
+		int HandlerInstructions = 100000;
+		int FrameInstructions = 1000000;
+		int HandlerFailures = 5;
+		int StateEntries = 65536;
+		int Timers = 4096;
+		std::size_t QueuedEvents = 8192;
+		std::size_t Memory = 64 * 1024 * 1024;
+	};
+
+
+	class RuntimeClass
+	{
+		public:
+			explicit RuntimeClass(HostClass & host, LimitsType const & limits = LimitsType());
+			~RuntimeClass(void);
+			RuntimeClass(RuntimeClass const &) = delete;
+			RuntimeClass & operator = (RuntimeClass const &) = delete;
+
+			// Call Load once, with the scripts in the mod's order. After a failure the match
+			// must not start.
+			bool Load(std::vector<SourceType> const & sources, std::string & error);
+
+			bool Has_Handlers(EventKind kind) const;
+			void Queue(EventType event);
+			int Before_Damage(int target, int source, int amount, std::string const & warhead);
+			void Run_Frame(void);
+
+			// Empty while the scripts can run. After that no script runs again. The checksum
+			// covers it, so a machine whose scripts stopped alone goes out of sync at once.
+			std::string const & Stop_Reason(void) const;
+
+			std::uint32_t Checksum(int frame) const;
+
+			void Save(std::vector<std::uint8_t> & bytes) const;
+			bool Restore(std::span<std::uint8_t const> bytes, std::string & error);
+
+			struct FileType
+			{
+				std::string Name;
+				SHA256Class::DigestType Digest;
+			};
+			std::vector<FileType> const & Files(void) const;
+
+			// For the out-of-sync report: the latest calls that changed the game, oldest
+			// first, and every script's saved data.
+			std::vector<std::string> Recent_Calls(void) const;
+			std::vector<std::string> Describe_State(void) const;
+
+			// The instructions that the scripts used in the last frame.
+			int Last_Frame_Instructions(void) const;
+
+			class ImplClass;
+
+		private:
+			std::unique_ptr<ImplClass> Impl;
+	};
+}

@@ -1,0 +1,166 @@
+/*******************************************************************************
+ *                                O P E N  T S
+ *******************************************************************************
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright 2026 OpenTS contributors
+ *
+ * See LICENSE.md for applicable additional terms and warranty disclaimers.
+ ******************************************************************************/
+
+// The runtime's private parts, shared by scriptruntime.cpp, scriptapi.cpp and scriptlib.cpp.
+
+#pragma once
+
+#include "script/scriptruntime.h"
+
+#include "lua.h"
+#include "lauxlib.h"
+#include "lualib.h"
+
+#include <array>
+#include <cstdint>
+#include <deque>
+#include <map>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace Script
+{
+	class RuntimeClass::ImplClass
+	{
+		public:
+			struct ScriptType
+			{
+				std::string Name;
+				TablePtr State;
+				int Globals = LUA_NOREF;
+				std::int64_t Instructions = 0;
+			};
+
+			// A function that a script registered with on() or timer(). Its index in Handlers
+			// is the same after a reload, because scripts register only while they load.
+			struct HandlerType
+			{
+				int Script = 0;
+				bool IsTimer = false;
+				EventKind Kind = EventKind::COUNT;
+				std::string Name;
+				lua_Integer Priority = 0;
+				int Function = LUA_NOREF;
+				bool IsOff = false;
+				int Failures = 0;
+			};
+
+			struct TimerType
+			{
+				int Handler = 0;
+				ValueType Data;
+			};
+			using TimerKey = std::pair<std::int64_t, std::int64_t>;
+
+			struct CallType
+			{
+				int Frame = 0;
+				int Script = 0;
+				int Line = 0;
+				std::string Text;
+			};
+
+			struct ModifiersType
+			{
+				std::int64_t Add = 0;
+				std::int64_t Percent = 0;
+				bool IsCanceled = false;
+			};
+
+			ImplClass(HostClass & host, LimitsType const & limits);
+			~ImplClass(void);
+
+			static ImplClass & From(lua_State * lua);
+
+			bool Load(std::vector<SourceType> const & sources, std::string & error);
+			void Run_Frame(void);
+			int Before_Damage(int target, int source, int amount, std::string const & warhead);
+			void Queue_Event(EventType event);
+			void Save(std::vector<std::uint8_t> & bytes) const;
+			bool Restore(std::span<std::uint8_t const> bytes, std::string & error);
+			std::uint32_t Checksum(int frame) const;
+			void Stop(std::string const & reason);
+
+			// Counts work that the instruction hook does not see. Raises a Lua error at the limit.
+			void Charge(lua_State * lua, std::int64_t instructions);
+
+			// Records a call that changes the game. Raises a Lua error inside before_damage.
+			void Begin_Change(lua_State * lua, std::string const & text);
+
+			HostClass & Host;
+			LimitsType const Limits;
+			lua_State * Lua = nullptr;
+			std::size_t MemoryUsed = 0;
+			std::string StopReason;
+
+			std::vector<ScriptType> Scripts;
+			std::vector<FileType> Files;
+			std::vector<HandlerType> Handlers;
+			std::array<std::vector<int>, std::size_t(EventKind::COUNT)> Order;
+
+			std::deque<EventType> Events;
+			std::map<TimerKey, TimerType> Timers;
+			std::int64_t NextTimer = 1;
+			int StateCount = 0;
+
+			bool IsLoading = false;
+			int CurrentScript = -1;
+			int InlineDepth = 0;
+			ModifiersType * Modifiers = nullptr;
+
+			std::int64_t Used = 0;
+			std::int64_t UsedLimit = 0;
+			std::int64_t FrameUsed = 0;
+			std::int64_t LastFrameUsed = 0;
+
+			std::uint64_t CallHash = HashClass().Value();
+			std::deque<CallType> Calls;
+
+		private:
+			struct JobType;
+
+			static void * Allocate(void * user, void * block, std::size_t oldsize, std::size_t newsize);
+			static void Count_Hook(lua_State * lua, lua_Debug * activation);
+			static int Load_Protected(lua_State * lua);
+			static int Handler_Protected(lua_State * lua);
+
+			bool Run_Protected(lua_CFunction function, JobType & job, int script, std::int64_t limit);
+			bool Run_Handler(int handler, EventType const * event, ValueType const * data);
+			bool Is_Runnable(int handler) const;
+			std::string Busiest_Script(void) const;
+	};
+
+	using ImplType = RuntimeClass::ImplClass;
+
+	char const * Event_Name(EventKind kind);
+
+	// Reads the keys of the table at the index in key order. Raises a Lua error when a key is
+	// not a whole number, text, true or false. Charges for the table before looking at it, so
+	// a failure costs the same on every machine.
+	std::vector<KeyType> Sorted_Keys(lua_State * lua, int index);
+
+	// Copies the value at the index out of Lua, or raises a Lua error naming what cannot be saved.
+	ValueType To_Value(lua_State * lua, int index, int depth = 0);
+	KeyType To_Key(lua_State * lua, int index);
+
+	void Push_Key(lua_State * lua, KeyType const & key);
+	void Push_Copy(lua_State * lua, ValueType const & value);
+	void Push_State(lua_State * lua, TablePtr const & table);
+	TablePtr * Test_State(lua_State * lua, int index);
+	void Push_Event(lua_State * lua, EventType const & event);
+
+	// Creates the metatables that every script shares.
+	void Open_Shared(lua_State * lua);
+
+	// Pushes the table of functions and values that one script starts with.
+	void Push_Globals(lua_State * lua, int script);
+	void Add_Libraries(lua_State * lua);
+	void Add_Api(lua_State * lua, int script);
+}

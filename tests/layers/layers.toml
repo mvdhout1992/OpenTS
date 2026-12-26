@@ -11,6 +11,7 @@ audio = "audio"
 launch = "core"
 proto = "core"
 replay = "core"
+script = "core"
 sdl = "platform"
 ui = "ui"
 

@@ -216,6 +216,7 @@ target_link_libraries(OpenTS PRIVATE
     miniaudio
     lzo
     muslmath
+    opentslua
     RmlUi::Core
     imgui
     SDL3::SDL3-static
