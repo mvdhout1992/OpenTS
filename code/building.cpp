@@ -153,6 +153,7 @@
 #include "isotype.h"
 #include "light.h"
 #include "lightcon.h"
+#include "modscript.h"
 #include "mono.h"
 #include "overlay.h"
 #include "overtype.h"
@@ -5444,7 +5445,10 @@ int BuildingClass::Do_MISSION_DECONSTRUCTION(void)
 					**	attributed to the enemy.
 					*/
 					WhoLastHurtMe = HOUSE_NONE;
-					Record_The_Kill(NULL);
+					{
+						ModScript::NotDestroyedClass const notdestroyed;
+						Record_The_Kill(NULL);
+					}
 
 					if (LightSource != NULL) {
 						LightSource->Disable();

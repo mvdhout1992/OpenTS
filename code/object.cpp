@@ -118,6 +118,7 @@
 #include "inline.h"
 #include "logic.h"
 #include "map.h"
+#include "modscript.h"
 #include "mono.h"
 #include "objtype.h"
 #include "rules.h"
@@ -1631,6 +1632,15 @@ ResultType ObjectClass::Take_Damage(int & damage, int distance, WarheadTypeClass
 			return(RESULT_NONE);
 		}
 
+		// Forced damage must take effect, because its callers rely on the object dying.
+		if (!forced && Is_Techno()) {
+			damage = ModScript::Before_Damage(*static_cast<TechnoClass *>(this), source, damage, warhead);
+			if (damage <= 0) {
+				damage = 0;
+				return(RESULT_NONE);
+			}
+		}
+
 		/*
 		**	At this point, we KNOW that at least light damage has occurred.
 		*/
@@ -1663,6 +1673,9 @@ ResultType ObjectClass::Take_Damage(int & damage, int distance, WarheadTypeClass
 		**	Apply the damage to the object.
 		*/
 		Strength = oldstrength - damage;
+		if (Is_Techno()) {
+			ModScript::Damaged(*static_cast<TechnoClass *>(this), source, damage);
+		}
 
 		if (Strength <= 0 && RTTI == RTTI_INFANTRY && !forced) {
 			InfantryClass * inf = (InfantryClass*)this;

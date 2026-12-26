@@ -1,0 +1,68 @@
+/*******************************************************************************
+ *                                O P E N  T S
+ *******************************************************************************
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright 2026 OpenTS contributors
+ *
+ * See LICENSE.md for applicable additional terms and warranty disclaimers.
+ ******************************************************************************/
+
+// Connects a mod's Lua scripts (code/script) to the game: which files run, what the game
+// tells them, and what they add to saves, checksums and the out-of-sync report.
+//
+// A mod lists its scripts in SCRIPTS.INI. Without that file every function here does nothing
+// and the frame checksum is the one that a game without scripts has.
+
+#pragma once
+
+#include <cstdio>
+#include <string>
+#include <vector>
+
+class BuildingClass;
+class CCINIClass;
+class HouseClass;
+class SaveStreamClass;
+class TechnoClass;
+class WarheadTypeClass;
+
+namespace StateHash
+{
+	struct Part;
+}
+
+namespace ModScript
+{
+	// Remembers which optional scripts the map asks for in its [MapScripts] section.
+	void Read_Map(CCINIClass const & ini);
+
+	bool Start(std::string & error);
+	void Clear(void);
+	bool Serialize(SaveStreamClass & stream);
+
+	void Run_Frame(void);
+
+	int Before_Damage(TechnoClass const & target, TechnoClass const * source, int damage, WarheadTypeClass const * warhead);
+	void Damaged(TechnoClass const & target, TechnoClass const * source, int damage);
+	void Destroyed(TechnoClass const & object, TechnoClass const * source);
+	void Created(TechnoClass const & object);
+	void Captured(BuildingClass const & building, HouseClass const & oldhouse);
+	void House_Defeated(HouseClass const & house);
+
+	bool Is_Running(void);
+	unsigned int Checksum(void);
+	void Add_Parts(std::vector<StateHash::Part> & parts);
+	void Print_Report(FILE * fp);
+
+
+	// The engine also records a kill when an object is captured or sold. While one of these
+	// exists, a recorded kill does not reach the scripts as a destroyed object.
+	class NotDestroyedClass
+	{
+		public:
+			NotDestroyedClass(void);
+			~NotDestroyedClass(void);
+			NotDestroyedClass(NotDestroyedClass const &) = delete;
+			NotDestroyedClass & operator = (NotDestroyedClass const &) = delete;
+	};
+}

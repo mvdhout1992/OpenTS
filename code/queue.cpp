@@ -123,6 +123,7 @@
 #include "launcher.h"
 #include "light.h"
 #include "mainloop.h"
+#include "modscript.h"
 #include "mono.h"
 #include "mpu.h"
 #include "msgbox.h"
@@ -3633,6 +3634,10 @@ static void Compute_Game_CRC(void)
 	//------------------------------------------------------------------------
 	Add_CRC(&GameCRC, (unsigned int)Scen->RandomNumber.Index_1());
 	Add_CRC(&GameCRC, (unsigned int)Scen->RandomNumber.Peek());
+
+	if (ModScript::Is_Running()) {
+		Add_CRC(&GameCRC, ModScript::Checksum());
+	}
 
 }	/* end of Compute_Game_CRC */
 

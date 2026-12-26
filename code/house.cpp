@@ -162,6 +162,7 @@
 #include "language/language.h"
 #include "lightcon.h"
 #include "logic.h"
+#include "modscript.h"
 #include "mono.h"
 #include "mouse.h"
 #include "overtype.h"
@@ -3428,6 +3429,7 @@ void HouseClass::MPlayer_Defeated(void)
 	**	Set the defeat flag for this house
 	*/
 	IsDefeated = true;
+	ModScript::House_Defeated(*this);
 
 	for (int index = 0; index < Houses.Count(); index++) {
 		End_Control_Grants(Houses[index]);

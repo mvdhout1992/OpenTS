@@ -90,6 +90,7 @@
 #include "loaddlg.h"
 #include "light.h"
 #include "logic.h"
+#include "modscript.h"
 #include "overlay.h"
 #include "overtype.h"
 #include "ovrlight.h"
@@ -165,7 +166,7 @@
 // Separates development builds of one version whose saves or simulation differ. Raise it by one
 // for a change to the save layout or to what the simulation computes, and reset it to 0 in the
 // commit that changes the project version number, so that stamps of different versions differ.
-static constexpr unsigned int GameVersionSerial = 78;
+static constexpr unsigned int GameVersionSerial = 79;
 static_assert(GameVersionSerial <= 0xFF, "the serial takes the byte the packed version leaves free");
 
 unsigned int ExpectedGameVersion = (GameVersionSerial << 24) | LoadOptionsClass::GAMEVER_OPENTS;
@@ -385,6 +386,8 @@ void Print_Heap_CRCs(FILE * fp)
 	for (std::string const & line : lines) {
 		fprintf(fp, "%s\n", line.c_str());
 	}
+
+	ModScript::Print_Report(fp);
 }
 
 /***********************************************************************************************
@@ -734,6 +737,12 @@ static bool Put_All(SaveStreamClass & stream, int save_net)
 		}
 	}
 
+	DebugString("Saving mod scripts\n");
+	if (!ModScript::Serialize(stream)) {
+		DebugString("\t***** FAILED!\n");
+		return(false);
+	}
+
 	return(!stream.Was_Error());
 }
 
@@ -987,6 +996,12 @@ static bool Get_All(SaveStreamClass & stream, bool save_net)
 			DebugString("\t***** FAILED!\n");
 			return(false);
 		}
+	}
+
+	DebugString("Loading mod scripts\n");
+	if (!ModScript::Serialize(stream)) {
+		DebugString("\t***** FAILED!\n");
+		return(false);
 	}
 
 	Map.Flag_To_Redraw(GS_REDRAW_ALL);

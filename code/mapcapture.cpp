@@ -29,6 +29,7 @@
 #include "launcherapply.h"
 #include "light.h"
 #include "logic.h"
+#include "modscript.h"
 #include "mplayer.h"
 #include "png.h"
 #include "queue.h"
@@ -346,6 +347,7 @@ namespace MapCapture
 		{
 			DisplayClass::Layer[LAYER_GROUND].Sort();
 			Logic.AI();
+			ModScript::Run_Frame();
 			Queue_AI();
 			Frame++;
 			Process_Deferred_Deletion();

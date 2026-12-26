@@ -119,6 +119,7 @@
 #include "mapgen.h"
 #include "mapsel.h"
 #include "misc.h"
+#include "modscript.h"
 #include "mouse.h"
 #include "movie.h"
 #include "movieskip.h"
@@ -488,6 +489,13 @@ bool Start_Scenario(char const * name, bool briefing, CampaignType campaign)
 	// A campaign mission's carried-over money and globals are restored after this returns,
 	// so the start state is recorded at the first frame rather than here.
 	StateHash::Arm_Start();
+
+	std::string scripterror;
+	if (!ModScript::Start(scripterror)) {
+		DebugString("Error - scripts: %s\n", scripterror.c_str());
+		WWMessageBox().Process(("The mod's scripts can't run: " + scripterror).c_str(), TXT_OK);
+		return(false);
+	}
 
 	ScenarioActive = true;
 	TacticalActive = true;
@@ -1088,6 +1096,7 @@ void Clear_Scenario(void)
 	Stop_All_Sound_Effects();
 	Sync_Recorder_Disarm();
 	StateHash::Clear_Start();
+	ModScript::Clear();
 	UI_Diplomacy_Close();
 
 	int index;
@@ -1933,6 +1942,7 @@ ScenarioState Read_Scenario_INI(CCINIClass const & ini, bool is_mapgen)
 	Rule->Addition(ini);
 	DebugString("Finished Rule->Addition() with scenario overrides\n");
 	TutorialText.Read_Overrides(ini);
+	ModScript::Read_Map(ini);
 	Session.Update_Progress(45);
 
 	/*

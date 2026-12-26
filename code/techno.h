@@ -387,6 +387,12 @@ class TechnoClass :	public RadioClass,
 		bool IsOwnedByPlayer;
 
 		/*
+		 * True once this object has been on the map. Mod scripts hear about an object the
+		 * first time only.
+		 */
+		bool HasEnteredPlay = false;
+
+		/*
 		**	The more sophisticated game objects must keep track of whether they are discovered
 		**	or not. This is because the state of discovery can often control how the object
 		**	behaves. In addition, this fact is used in radar and user I/O processing.

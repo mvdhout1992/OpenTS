@@ -40,6 +40,7 @@
 #include "infatype.h"
 #include "isotype.h"
 #include "light.h"
+#include "modscript.h"
 #include "overtype.h"
 #include "particle.h"
 #include "partsys.h"
@@ -139,7 +140,8 @@ namespace StateHash
 
 	/// <summary>
 	/// Replaces the list with one checksum per part of the game state: the scenario, the rules,
-	/// each object and type heap, the isometric tile types, and the map cells, in that order.
+	/// each object and type heap, the isometric tile types, the map cells, and the mod's scripts,
+	/// in that order.
 	/// The start state hash and the out-of-sync report are both built from this list.
 	/// </summary>
 	void Compute_Parts(std::vector<Part> & parts)
@@ -172,6 +174,8 @@ namespace StateHash
 			}
 		}
 		parts.push_back({"Cells", cells, (unsigned int)cell_crc()});
+
+		ModScript::Add_Parts(parts);
 	}
 
 

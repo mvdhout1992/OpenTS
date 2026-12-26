@@ -44,6 +44,7 @@
 #include "launcher.h"
 #include "logic.h"
 #include "misc.h"
+#include "modscript.h"
 #include "mpscore.h"
 #include "mpu.h"
 #include "msgbox.h"
@@ -348,6 +349,9 @@ bool Main_Loop(void)
 	**	AI logic operations are performed here.
 	*/
 	Logic.AI();
+
+	// After the logic that raises events and before Queue_AI computes the frame's checksum.
+	ModScript::Run_Frame();
 
 	/*
 	**	Manage the inter-player message list.  If Manage() returns true, it means

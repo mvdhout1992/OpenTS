@@ -176,6 +176,7 @@
 #include "language/language.h"
 #include "laser.h"
 #include "lightcon.h"
+#include "modscript.h"
 #include "mono.h"
 #include "overtype.h"
 #include "partsys.h"
@@ -1964,6 +1965,12 @@ bool TechnoClass::Unlimbo(Coord const & coord, Dir256 dir)
 
 		if (ActLike == HOUSE_NONE) {
 			ActLike = House->ActLike;
+		}
+
+		// An object leaves limbo again each time it gets out of a transport.
+		if (!HasEnteredPlay) {
+			HasEnteredPlay = true;
+			ModScript::Created(*this);
 		}
 
 		return(true);
@@ -5038,7 +5045,11 @@ bool TechnoClass::Captured(HouseClass * newowner)
 		/*
 		**	Record this as a kill.
 		*/
-		Record_The_Kill(NULL);
+		HouseClass const & oldhouse = *House;
+		{
+			ModScript::NotDestroyedClass const notdestroyed;
+			Record_The_Kill(NULL);
+		}
 
 		/*
 		**	Special kill record logic for capture process.
@@ -5099,6 +5110,9 @@ bool TechnoClass::Captured(HouseClass * newowner)
 			Radar_Track();
 		}
 
+		if (RTTI == RTTI_BUILDING) {
+			ModScript::Captured(*static_cast<BuildingClass *>(this), oldhouse);
+		}
 		return(true);
 	}
 	return(false);
@@ -5503,6 +5517,8 @@ void TechnoClass::Record_The_Kill(TechnoClass * source)
 	int total_recorded = 0;
 
 	int points = TClass->Cost_Of(House);
+
+	ModScript::Destroyed(*this, source);
 
 	/*
 	**	Handle any trigger event associated with this object.
@@ -8561,6 +8577,7 @@ void TechnoClass::Serialize(SaveStreamClass & stream)
 	stream.Serialize(StunDuration);
 	stream.Serialize(LimpetType);
 	stream.Serialize(LimpetSpeedFactor);
+	stream.Serialize(HasEnteredPlay);
 	// ActionLineTimer -- static, shared by every object rather than owned by one.
 	// ActionLines
 	// TalkBubbleType
