@@ -637,7 +637,6 @@ bool Is_Eva_Line(VoxType voice)
 static int SpeechVolume = 255;
 static bool SpeechEnabled = true;
 
-#ifdef _DEBUG
 /***********************************************************************************************
  * Speech_Name -- Fetches the name for the voice specified.                                    *
  *                                                                                             *
@@ -659,7 +658,6 @@ char const * Speech_Name(VoxType speech)
 	if (speech == VOX_NONE) return("none");
 	return(Speech[speech]);
 }
-#endif
 
 
 /***********************************************************************************************
