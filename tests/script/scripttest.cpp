@@ -14,6 +14,7 @@
 //
 // Needs no game data.
 
+#include "script/scriptbind.h"
 #include "script/scriptruntime.h"
 
 #include "doctest/doctest.h"
@@ -105,6 +106,32 @@ class FakeHost : public HostClass
 		bool Is_House_Human(int id) const override {return(id == 0);}
 		bool Is_House_Defeated(int) const override {return(false);}
 		void Message_House(int id, std::string const & text) override {Lines.push_back("to " + std::to_string(id) + ": " + text);}
+
+		// Stands in for the engine's own script functions.
+		void Add_Types(lua_State * lua) override
+		{
+			luaL_Reg const object[] = {{"kind", [](lua_State * state) {lua_pushliteral(state, "vehicle"); return(1);}}, {nullptr, nullptr}};
+			Add_Methods(lua, OBJECT_TYPE, object);
+			luaL_Reg const cell[] = {{"sum", [](lua_State * state) {
+				CellType const value = Check_Cell(state, 1);
+				lua_pushinteger(state, value.X + value.Y);
+				return(1);
+			}}, {nullptr, nullptr}};
+			Add_Methods(lua, CELL_TYPE, cell);
+			luaL_Reg const methods[] = {{"twice", [](lua_State * state) {lua_pushinteger(state, Handle_ID(state, 1, "type") * 2); return(1);}}, {nullptr, nullptr}};
+			luaL_Reg const fields[] = {{"cost", [](lua_State * state) {lua_pushinteger(state, Handle_ID(state, 1, "type") * 100); return(1);}}, {nullptr, nullptr}};
+			Create_Handle_Type(lua, "type", methods, fields);
+		}
+
+		void Add_Functions(lua_State * lua) override
+		{
+			lua_newtable(lua);
+			lua_pushcfunction(lua, [](lua_State * state) {Push_Handle(state, "type", Check_Int(state, 1)); return(1);});
+			lua_setfield(lua, -2, "type");
+			lua_pushcfunction(lua, [](lua_State * state) {Check_Running(state); return(0);});
+			lua_setfield(lua, -2, "live");
+			lua_setfield(lua, -2, "rules");
+		}
 
 		void Damage(int id, int source, int amount)
 		{
@@ -314,6 +341,15 @@ TEST_CASE("the example mod pays and doubles bounties")
 	kill();
 	CHECK(match.Host.Credits[0] == 1320);
 	CHECK(match.Host.Lines.empty());
+}
+
+
+TEST_CASE("the examples for the engine functions load")
+{
+	for (char const * const name : {"hill.lua", "savetest.lua"}) {
+		MatchType match({{name, Example(name)}});
+		CHECK_MESSAGE(match.IsLoaded, match.Error);
+	}
 }
 
 
@@ -660,6 +696,51 @@ TEST_CASE("state keeps plain data only, and says what is wrong")
 	limits.StateEntries = 100;
 	CHECK(Contains(Run("for i = 1, 200 do state[i] = i end", limits), "more than 100 values"));
 	CHECK(Run("for i = 1, 1000 do state.t = { 1, 2, 3 } end print('ok')", limits) == "ok");
+}
+
+
+TEST_CASE("the game can add methods, fields and functions")
+{
+	CHECK(Run("print(game.object(5):kind())") == "vehicle");
+	CHECK(Run("local t = rules.type(7) print(t.cost, t:twice(), t.id, t.missing)") == "700 14 7 nil");
+	CHECK(Run("rules.type(7).cost = 1").find("index a type value") != std::string::npos);
+	CHECK(Run("print(#getmetatable('').__index)").find("t.lua") != std::string::npos);
+
+	MatchType match({{"t.lua", "rules.live()"}});
+	CHECK_FALSE(match.IsLoaded);
+	CHECK(match.Error.find("can't be read while scripts load") != std::string::npos);
+}
+
+
+TEST_CASE("cells have methods and are saved as plain tables")
+{
+	std::string const spawn = "local o = world.spawn('A', { house = game.house(0), cell = { x = 3, y = 4 } }) local c = o:cell() ";
+	CHECK(Run(spawn + "print(c.x, c.y, c:sum())") == "3 4 7");
+	CHECK(Run(spawn + "state.spot = c print(state.spot.x, state.spot.y, state.spot.sum)") == "3 4 nil");
+	CHECK(Run("state.spot = setmetatable({}, {})").find("metatable") != std::string::npos);
+	CHECK(Run(spawn + "setmetatable(c, nil)").find("t.lua") != std::string::npos);
+
+	// A cell, a timer's data and an ID all come back from a save.
+	std::vector<SourceType> const sources = {{"t.lua",
+		"on('match_start', function() " + spawn + "state.spot = c state.id = o.id after(2, 'look', { spot = c }) end) "
+		"timer('look', function(d) print(d.spot.x + state.spot.y, game.object(state.id):cell():sum()) end)"}};
+	MatchType match(sources);
+	match.Start();
+	std::vector<std::uint8_t> bytes;
+	match.Runtime->Save(bytes);
+
+	MatchType loaded(sources);
+	loaded.Host.Objects = match.Host.Objects;
+	loaded.Host.FrameNumber = match.Host.FrameNumber;
+	std::string error;
+	REQUIRE_MESSAGE(loaded.Runtime->Restore(bytes, error), error);
+	for (int frame = 0; frame < 3; frame++) {
+		match.Frame();
+		loaded.Frame();
+	}
+	CHECK(match.Host.Has_Line("t.lua: 7 7"));
+	CHECK(loaded.Host.Lines == match.Host.Lines);
+	CHECK(loaded.Runtime->Checksum(9) == match.Runtime->Checksum(9));
 }
 
 

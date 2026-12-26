@@ -23,6 +23,7 @@
 #include "house.h"
 #include "houstype.h"
 #include "infantry.h"
+#include "luaapi.h"
 #include "mouse.h"
 #include "rules.h"
 #include "savestream.h"
@@ -55,40 +56,16 @@ constexpr char const * ALWAYS_SECTION = "Scripts";
 constexpr char const * MAP_SECTION = "MapScripts";
 constexpr int MAX_FILE_SIZE = 1024 * 1024;
 
+using LuaApi::Find_House;
+using LuaApi::Find_Object;
+using LuaApi::Is_On_Map;
+
 int NotDestroyedCount = 0;
-
-
-TechnoClass * Find_Object(int id)
-{
-	if (!TargetTracker.Is_Present(id)) {
-		return(nullptr);
-	}
-	AbstractClass * const abstract = TargetTracker[id];
-	if (abstract == nullptr || !abstract->Is_Techno()) {
-		return(nullptr);
-	}
-
-	// A dead object stays in the tracker until the end of the frame.
-	TechnoClass * const techno = static_cast<TechnoClass *>(abstract);
-	return(techno->IsActive && techno->Strength > 0 ? techno : nullptr);
-}
-
-
-HouseClass * Find_House(int id)
-{
-	return(id >= 0 && id < Houses.Count() ? Houses[id] : nullptr);
-}
 
 
 Script::CellType To_Cell(Cell const & cell)
 {
 	return(Script::CellType{cell.X, cell.Y});
-}
-
-
-bool Is_On_Map(Script::CellType cell)
-{
-	return(cell.X >= 0 && cell.Y >= 0 && cell.X <= SHRT_MAX && cell.Y <= SHRT_MAX && Map.In_Radar(Cell(cell.X, cell.Y)));
 }
 
 
@@ -116,6 +93,9 @@ class GameHostClass : public Script::HostClass
 		bool Is_House_Human(int id) const override;
 		bool Is_House_Defeated(int id) const override;
 		void Message_House(int id, std::string const & text) override;
+
+		void Add_Types(lua_State * lua) override;
+		void Add_Functions(lua_State * lua) override;
 };
 
 
@@ -311,6 +291,27 @@ void GameHostClass::Message_House(int id, std::string const & text)
 	if (PlayerPtr != nullptr && PlayerPtr->HeapID == id) {
 		Show_Message(text);
 	}
+}
+
+
+void GameHostClass::Add_Types(lua_State * lua)
+{
+	LuaApi::Add_Building_Types(lua);
+	LuaApi::Add_Cell_Types(lua);
+	LuaApi::Add_House_Types(lua);
+	LuaApi::Add_Rules_Types(lua);
+	LuaApi::Add_Super_Types(lua);
+	LuaApi::Add_Team_Types(lua);
+	LuaApi::Add_Unit_Types(lua);
+}
+
+
+void GameHostClass::Add_Functions(lua_State * lua)
+{
+	LuaApi::Add_Cell_Functions(lua);
+	LuaApi::Add_Rules_Functions(lua);
+	LuaApi::Add_Super_Functions(lua);
+	LuaApi::Add_Team_Functions(lua);
 }
 
 
