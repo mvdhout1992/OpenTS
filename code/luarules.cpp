@@ -17,6 +17,7 @@
 #include "_warhead.h"
 #include "_weapon.h"
 #include "globals.h"
+#include "modscript.h"
 #include "techtype.h"
 #include "warhead.h"
 #include "weapon.h"
@@ -63,6 +64,19 @@ T const & Check_Entry(lua_State * lua, char const * handle, DynamicVectorClass<T
 		luaL_error(lua, "%s %d no longer exists", handle, index);
 	}
 	return(*types[index]);
+}
+
+
+// Reads the section's Lua.<key> entry, and returns nil when there is none.
+int Push_Rules_Key(lua_State * lua, char const * section)
+{
+	std::string const * const value = ModScript::Find_Rules_Key(section, luaL_checkstring(lua, 2));
+	if (value == nullptr) {
+		lua_pushnil(lua);
+	} else {
+		Script::Push_Ini_Value(lua, *value);
+	}
+	return(1);
 }
 
 
@@ -176,6 +190,7 @@ constexpr luaL_Reg RULES_FUNCTIONS[] = {
 };
 
 constexpr luaL_Reg TYPE_METHODS[] = {
+	{"ini", [](lua_State * lua) {return(Push_Rules_Key(lua, Check_Self(lua).Name()));}},
 	{"weapon", Type_Weapon},
 	{nullptr, nullptr},
 };
@@ -191,7 +206,8 @@ constexpr luaL_Reg TYPE_FIELDS[] = {
 	{nullptr, nullptr},
 };
 
-constexpr luaL_Reg NO_METHODS[] = {
+constexpr luaL_Reg WEAPON_METHODS[] = {
+	{"ini", [](lua_State * lua) {return(Push_Rules_Key(lua, Check_Entry(lua, WEAPON_TYPE, Weapons).Name()));}},
 	{nullptr, nullptr},
 };
 
@@ -205,6 +221,7 @@ constexpr luaL_Reg WEAPON_FIELDS[] = {
 };
 
 constexpr luaL_Reg WARHEAD_METHODS[] = {
+	{"ini", [](lua_State * lua) {return(Push_Rules_Key(lua, Check_Entry(lua, WARHEAD_TYPE, Warheads).Name()));}},
 	{"percent_against", Warhead_Percent_Against},
 	{nullptr, nullptr},
 };
@@ -220,7 +237,7 @@ constexpr luaL_Reg WARHEAD_FIELDS[] = {
 void Add_Rules_Types(lua_State * lua)
 {
 	Script::Create_Handle_Type(lua, TYPE_TYPE, TYPE_METHODS, TYPE_FIELDS);
-	Script::Create_Handle_Type(lua, WEAPON_TYPE, NO_METHODS, WEAPON_FIELDS);
+	Script::Create_Handle_Type(lua, WEAPON_TYPE, WEAPON_METHODS, WEAPON_FIELDS);
 	Script::Create_Handle_Type(lua, WARHEAD_TYPE, WARHEAD_METHODS, WARHEAD_FIELDS);
 }
 

@@ -24,6 +24,8 @@ timer("prepare", function()
       for _, unit in ipairs(world.objects_near(house:base_cell(), 40, { house = house })) do
         if state.unit == nil and unit:kind() == "vehicle" then
           unit:set_rank("elite")
+          unit.data = { mark = "elite", list = { 1, 2 } }
+          house.data.mark = -5
           state.unit = unit.id
           state.house = house.id
           state.spot = unit:cell()
@@ -59,7 +61,9 @@ on("match_loaded", function()
   if unit:is_valid() then
     expect("rank", unit:rank() == "elite")
     expect("owner", unit:house().id == state.house)
+    expect("unit data", unit.data.mark == "elite" and #unit.data.list == 2)
   end
+  expect("house data", game.house(state.house).data.mark == -5)
   after(STEP * 4, "finish")
 end)
 

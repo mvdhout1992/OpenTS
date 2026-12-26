@@ -5381,6 +5381,7 @@ int BuildingClass::Do_MISSION_DECONSTRUCTION(void)
 							unit->ActLike = ActLike;
 							unit->Group = Group;
 							ControlGroups.Transfer(this, unit);
+							ModScript::Replaced(*this, *unit);
 							unit->Veterancy.Set_Experience(Veterancy.Get_Experience(), false);
 							unit->LimpetType = LimpetType;
 							unit->LimpetSpeedFactor = LimpetSpeedFactor;

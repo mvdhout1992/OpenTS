@@ -30,10 +30,17 @@ namespace Script
 	class RuntimeClass::ImplClass
 	{
 		public:
+			using DataType = std::map<int, TablePtr>;
+
 			struct ScriptType
 			{
 				std::string Name;
 				TablePtr State;
+
+				// What the script keeps in object.data and house.data, by ID.
+				DataType ObjectData;
+				DataType HouseData;
+
 				int Globals = LUA_NOREF;
 				std::int64_t Instructions = 0;
 			};
@@ -83,6 +90,7 @@ namespace Script
 			void Run_Frame(void);
 			int Before_Damage(int target, int source, int amount, std::string const & warhead);
 			void Queue_Event(EventType event);
+			void Move_Object_Data(int from, int to);
 			void Save(std::vector<std::uint8_t> & bytes) const;
 			bool Restore(std::span<std::uint8_t const> bytes, std::string & error);
 			std::uint32_t Checksum(int frame) const;
@@ -134,12 +142,17 @@ namespace Script
 			bool Run_Protected(lua_CFunction function, JobType & job, int script, std::int64_t limit);
 			bool Run_Handler(int handler, EventType const * event, ValueType const * data);
 			bool Is_Runnable(int handler) const;
+			void Remove_Data(TablePtr const & table);
+			void Remove_Dead_Data(void);
 			std::string Busiest_Script(void) const;
 	};
 
 	using ImplType = RuntimeClass::ImplClass;
 
 	char const * Event_Name(EventKind kind);
+
+	// The ID of the object that a destroyed event is about.
+	int Destroyed_ID(EventType const & event);
 
 	// Reads the keys of the table at the index in key order. Raises a Lua error when a key is
 	// not a whole number, text, true or false. Charges for the table before looking at it, so

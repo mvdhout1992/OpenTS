@@ -42,6 +42,9 @@ namespace Script
 	// Pushes a list of handles in the order of their IDs.
 	int Push_Handles(lua_State * lua, char const * type, std::vector<int> ids);
 
+	// Pushes a whole number, true for "yes" or "true", false for "no" or "false", or the text.
+	void Push_Ini_Value(lua_State * lua, std::string const & value);
+
 	// Counts work that the instruction limit does not see.
 	void Charge(lua_State * lua, std::int64_t instructions);
 

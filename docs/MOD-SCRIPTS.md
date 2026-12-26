@@ -54,6 +54,35 @@ table.insert(state.list, 3)  -- does
 An object or house cannot be stored. Store its `.id` and get it back with `game.object(id)` or
 `game.house(id)`.
 
+### Data for one object or house
+
+Every object and house has a table called `data` for the script's own values. It is saved, and it
+holds the same kinds of values as `state`:
+
+```lua
+on("created", function(e)
+  e.object.data.shield = 200
+end)
+
+on("damaged", function(e)
+  if e.target:is_valid() then
+    e.target.data.hits = (e.target.data.hits or 0) + 1
+  end
+end)
+```
+
+Each script has its own `data`, so two scripts can use the same name for different values. Setting
+`object.data` to a new table replaces everything in it, and setting it to `nil` clears it.
+
+| What happens to the object | Its data |
+| --- | --- |
+| It changes owner, or enters or leaves a transport | Stays |
+| It deploys into a building, or undeploys | Moves to the new object |
+| It is destroyed | Is in `e.data` during `destroyed`, and is then removed |
+| It is sold or leaves the game in another way | Is removed |
+
+A house keeps its data for the whole match.
+
 ### Events
 
 | Event | When | Fields |
@@ -62,7 +91,7 @@ An object or house cannot be stored. Store its `.id` and get it back with `game.
 | `match_loaded` | The first frame after a saved match loads | |
 | `before_damage` | Before damage is applied | `target`, `source`, `amount`, `warhead` |
 | `damaged` | After damage | `target`, `source`, `amount` |
-| `destroyed` | After an object is destroyed | `object_id`, `type`, `house`, `cell`, `cost`, `killer_house` |
+| `destroyed` | After an object is destroyed | `object_id`, `type`, `house`, `cell`, `cost`, `killer_house`, `data` |
 | `created` | The first time an object is on the map | `object`, `house` |
 | `captured` | A building changes owner | `object`, `old_house`, `new_house` |
 | `house_defeated` | A house is defeated | `house` |
@@ -222,6 +251,23 @@ A cell kept in `state` loses its methods. Get them back with `world.cell(state.s
 | Weapon | `name`, `damage`, `reload` in frames, `range` with 256 to a cell, `warhead` |
 | Warhead | `name`, `percent_against(type)` |
 
+Types, weapons and warheads also have `ini(key)`, which reads a value that you add to their section
+of the rules. Start the line with `Lua.`, and leave that out in the script:
+
+```ini
+[MMCH]
+Lua.Shield=200
+```
+
+```lua
+local shield = rules.type("MMCH"):ini("Shield")  -- 200
+```
+
+The result is a whole number, `true` or `false` for `yes`, `no`, `true` and `false`, text for
+anything else, and `nil` when the line is missing. A map can override the value like any other
+rule. Players with different values cannot start a network game together, and a saved match keeps
+the values it started with.
+
 `weapon(slot)` takes 1 to 3 and returns `nil` for an empty slot. A weapon without a warhead has
 `nil` in `warhead`.
 
@@ -265,7 +311,7 @@ object's `.id` as the key.
 | Instructions in one handler | 100,000 | The handler fails |
 | Instructions in one frame | 1,000,000 | The remaining handlers run in the next frame; `before_damage` handlers are skipped |
 | Errors in one handler | 5 | The handler is switched off |
-| Values in `state`, all scripts | 65,536 | The handler fails |
+| Values in `state` and `data`, all scripts | 65,536 | The handler fails |
 | Waiting timers | 4,096 | The handler fails |
 | Length of one text | 16,384 bytes | The handler fails |
 | Waiting events | 8,192 | All scripts stop |
@@ -282,4 +328,4 @@ one machine only, the game goes out of sync.
 
 The [out-of-sync report](../manual/content/using/out-of-sync-reports.md) has a `Mod scripts`
 section with the script checksum, the latest 256 calls that changed the game, and every value in
-`state`. The first line that differs between two reports shows the script and line to look at.
+`state` and `data`. The first line that differs between two reports shows the script and line to look at.

@@ -13,6 +13,8 @@
 
 #include "_map.h"
 #include "_rules.h"
+#include "_warhead.h"
+#include "_weapon.h"
 #include "aircraft.h"
 #include "building.h"
 #include "ccfile.h"
@@ -33,7 +35,9 @@
 #include "target.h"
 #include "team.h"
 #include "unit.h"
+#include "techtype.h"
 #include "warhead.h"
+#include "weapon.h"
 
 #include "house.hh"
 #include "mission.hh"
@@ -43,6 +47,8 @@
 
 #include <algorithm>
 #include <climits>
+#include <cstring>
+#include <map>
 #include <memory>
 #include <utility>
 
@@ -55,6 +61,7 @@ constexpr char const * LIST_FILE = "SCRIPTS.INI";
 constexpr char const * ALWAYS_SECTION = "Scripts";
 constexpr char const * MAP_SECTION = "MapScripts";
 constexpr int MAX_FILE_SIZE = 1024 * 1024;
+constexpr int MAX_RULES_TEXTS = 1000000;
 
 using LuaApi::Find_House;
 using LuaApi::Find_Object;
@@ -323,6 +330,11 @@ std::vector<std::string> MapRequests;
 std::vector<std::string> FileNames;
 bool IsStopShown = false;
 
+// The rules keys that only scripts read, by lower-case section and key.
+using RulesKeyType = std::pair<std::string, std::string>;
+std::map<RulesKeyType, std::string> RulesKeys;
+constexpr char const * RULES_PREFIX = "lua.";
+
 
 std::string Lower(std::string text)
 {
@@ -381,6 +393,49 @@ bool Read_Source(std::string const & name, Script::SourceType & source, std::str
 }
 
 
+template<class T>
+void Add_Rules_Keys(CCINIClass const & ini, DynamicVectorClass<T *> const & types)
+{
+	for (int index = 0; index < types.Count(); index++) {
+		char const * const section = types[index]->Name();
+		int const count = ini.Entry_Count(section);
+		for (int entry = 0; entry < count; entry++) {
+			std::string const key = Lower(ini.Get_Entry(section, entry));
+			if (key.starts_with(RULES_PREFIX)) {
+				RulesKeys[RulesKeyType(Lower(section), key.substr(std::strlen(RULES_PREFIX)))] = ini.Get_String(section, ini.Get_Entry(section, entry));
+			}
+		}
+	}
+}
+
+
+bool Serialize_Rules_Keys(SaveStreamClass & stream)
+{
+	std::vector<std::string> texts;
+	if (stream.Is_Saving()) {
+		for (auto const & [key, value] : RulesKeys) {
+			texts.insert(texts.end(), {key.first, key.second, value});
+		}
+	}
+	int count = int(texts.size());
+	stream.Serialize(count);
+	if (stream.Was_Error() || count < 0 || count > MAX_RULES_TEXTS || count % 3 != 0) {
+		return(false);
+	}
+	texts.resize(std::size_t(count));
+	for (std::string & text : texts) {
+		stream.Serialize(text);
+	}
+	if (stream.Is_Loading()) {
+		RulesKeys.clear();
+		for (std::size_t index = 0; index < texts.size(); index += 3) {
+			RulesKeys[RulesKeyType(texts[index], texts[index + 1])] = texts[index + 2];
+		}
+	}
+	return(!stream.Was_Error());
+}
+
+
 bool Load_Files(std::string & error)
 {
 	Runtime.reset();
@@ -426,6 +481,21 @@ Script::EventType Make_Event(Script::EventKind kind)
 void Read_Map(CCINIClass const & ini)
 {
 	MapRequests = Read_List(ini, MAP_SECTION);
+}
+
+
+void Read_Rules(CCINIClass const & ini)
+{
+	Add_Rules_Keys(ini, TechnoTypes);
+	Add_Rules_Keys(ini, Weapons);
+	Add_Rules_Keys(ini, Warheads);
+}
+
+
+std::string const * Find_Rules_Key(char const * section, char const * key)
+{
+	auto const entry = RulesKeys.find(RulesKeyType(Lower(section), Lower(key)));
+	return(entry != RulesKeys.end() ? &entry->second : nullptr);
 }
 
 
@@ -476,6 +546,7 @@ void Clear(void)
 	Runtime.reset();
 	MapRequests.clear();
 	FileNames.clear();
+	RulesKeys.clear();
 	IsStopShown = false;
 }
 
@@ -501,7 +572,7 @@ bool Serialize(SaveStreamClass & stream)
 		stream.Serialize(name);
 	}
 	stream.Serialize(bytes);
-	if (stream.Was_Error()) {
+	if (!Serialize_Rules_Keys(stream) || stream.Was_Error()) {
 		return(false);
 	}
 
@@ -589,6 +660,18 @@ void Created(TechnoClass const & object)
 }
 
 
+/// <summary>
+/// Gives the script data of an object to the one that takes its place, as when a vehicle
+/// deploys into a building.
+/// </summary>
+void Replaced(TechnoClass const & object, TechnoClass const & replacement)
+{
+	if (Runtime != nullptr) {
+		Runtime->Move_Object_Data(object.Fetch_ID(), replacement.Fetch_ID());
+	}
+}
+
+
 void Captured(BuildingClass const & building, HouseClass const & oldhouse)
 {
 	if (!Is_Wanted(Script::EventKind::CAPTURED)) {
@@ -626,7 +709,7 @@ unsigned int Checksum(void)
 
 
 /// <summary>
-/// Adds one row per script file and one for the scripts' data, so that the start check stops
+/// Adds one row per script file, one for the rules keys and one for the scripts' data, so that the start check stops
 /// a game whose machines have different scripts and the log names the script. Adds nothing
 /// when the mod has no scripts.
 /// </summary>
@@ -641,6 +724,14 @@ void Add_Parts(std::vector<StateHash::Part> & parts)
 		hash.Add(file.Digest.data(), file.Digest.size());
 		parts.push_back({file.Name, 1, hash.Folded()});
 	}
+
+	Script::HashClass keys;
+	for (auto const & [key, value] : RulesKeys) {
+		keys.Add(key.first);
+		keys.Add(key.second);
+		keys.Add(value);
+	}
+	parts.push_back({"ScriptRules", int(RulesKeys.size()), keys.Folded()});
 
 	std::vector<std::uint8_t> bytes;
 	Runtime->Save(bytes);

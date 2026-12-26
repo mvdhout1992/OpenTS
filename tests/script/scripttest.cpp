@@ -130,6 +130,8 @@ class FakeHost : public HostClass
 			lua_setfield(lua, -2, "type");
 			lua_pushcfunction(lua, [](lua_State * state) {Check_Running(state); return(0);});
 			lua_setfield(lua, -2, "live");
+			lua_pushcfunction(lua, [](lua_State * state) {Push_Ini_Value(state, luaL_checkstring(state, 1)); return(1);});
+			lua_setfield(lua, -2, "value");
 			lua_setfield(lua, -2, "rules");
 		}
 
@@ -286,7 +288,7 @@ timer("tick", function(data)
 end)
 
 on("destroyed", function(e)
-  state.lost = (state.lost or 0) + 1
+  state.lost = (state.lost or 0) + (e.data.born or 1)
   world.spawn(e.type, { house = e.house, cell = { x = random(1, 6), y = e.cell.y } })
 end)
 
@@ -294,7 +296,11 @@ on("before_damage", function(e)
   if e.target:type() == "TITAN" then e:percent(-random(0, 20)) end
 end)
 
-on("created", function(e) state["made" .. e.house.id] = (state["made" .. e.house.id] or 0) + 1 end)
+on("created", function(e)
+  state["made" .. e.house.id] = (state["made" .. e.house.id] or 0) + 1
+  e.object.data.born = random(1, 9)
+  e.house.data.last = e.object.id
+end)
 )";
 
 
@@ -346,7 +352,7 @@ TEST_CASE("the example mod pays and doubles bounties")
 
 TEST_CASE("the examples for the engine functions load")
 {
-	for (char const * const name : {"hill.lua", "savetest.lua"}) {
+	for (char const * const name : {"hill.lua", "savetest.lua", "unitshield.lua"}) {
 		MatchType match({{name, Example(name)}});
 		CHECK_MESSAGE(match.IsLoaded, match.Error);
 	}
@@ -712,6 +718,127 @@ TEST_CASE("the game can add methods, fields and functions")
 }
 
 
+TEST_CASE("rules values become numbers, true, false or text")
+{
+	CHECK(Run("local v = rules.value print(v('200') + 1, v('-5'), v('Yes'), v('false'), v('1.5'), v('Heavy Armor'))")
+		== "201 -5 true false 1.5 Heavy Armor");
+	CHECK(Run("local v = rules.value print(type(v('99999999999999999999')), type(v('12x')), type(v('')))") == "string string string");
+}
+
+
+TEST_CASE("objects and houses hold data that follows the rules of state")
+{
+	std::string const spawn = "local o = world.spawn('A', { house = game.house(0), cell = { x = 3, y = 4 } }) ";
+	CHECK(Run(spawn + "o.data.shield = 5 local same = game.object(o.id) same.data.shield = same.data.shield + 1 print(o.data.shield)") == "6");
+	CHECK(Run(spawn + "o.data = { a = { b = 2 } } o.data.a.b = o.data.a.b + 1 print(o.data.a.b, o.data.none)") == "3 nil");
+	CHECK(Run(spawn + "o.data.a = 1 o.data = nil print(o.data.a)") == "nil");
+	CHECK(Run("game.house(0).data.points = 3 print(game.house(0).data.points, game.house(1).data.points)") == "3 nil");
+	CHECK(Run(spawn + "o.data.friend = o").find("save its .id") != std::string::npos);
+	CHECK(Run(spawn + "o.data = 5").find("data must be a table") != std::string::npos);
+	CHECK(Run(spawn + "o.shield = 5").find("only .data can be set") != std::string::npos);
+	CHECK(Run(spawn + "local d = o.data o.data = {} d.x = 1").find("was removed") != std::string::npos);
+	CHECK(Run("game.object(5).data.x = 1").find("no longer exists") != std::string::npos);
+
+	LimitsType limits;
+	limits.StateEntries = 10;
+	CHECK(Run(spawn + "for i = 1, 11 do o.data[i] = i end", limits).find("more than 10 values") != std::string::npos);
+	CHECK(Run(spawn + "o.data = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 }", limits).find("more than 10 values") != std::string::npos);
+	CHECK(Run(spawn + "for i = 1, 100 do o.data = { i, i } end print(#o.data)", limits) == "2");
+}
+
+
+TEST_CASE("each script has its own data for an object")
+{
+	std::string const text = "on('created', function(e) e.object.data.shield = NUMBER end) "
+		"on('damaged', function(e) print(e.target.data.shield) end)";
+	std::string first = text;
+	std::string second = text;
+	first.replace(first.find("NUMBER"), 6, "1");
+	second.replace(second.find("NUMBER"), 6, "2");
+	MatchType match({{"a.lua", first}, {"b.lua", second}});
+	match.Start();
+	int const id = match.Host.Spawn("A", 0, CellType{1, 1});
+	match.Frame();
+	match.Host.Damage(id, 0, 10);
+	match.Frame();
+	CHECK(match.Host.Lines == std::vector<std::string>{"a.lua: 1", "b.lua: 2"});
+}
+
+
+TEST_CASE("data ends with its object, after the destroyed event")
+{
+	MatchType match({{"t.lua", "on('created', function(e) e.object.data = { shield = 7, list = { 1, 2 } } end) "
+		"on('destroyed', function(e) print('lost', e.data.shield, e.data.none) end)"}});
+	match.Start();
+	std::vector<std::uint8_t> empty;
+	match.Runtime->Save(empty);
+
+	int const killed = match.Host.Spawn("A", 0, CellType{1, 1});
+	int const sold = match.Host.Spawn("A", 0, CellType{1, 1});
+	match.Frame();
+	CHECK(match.Runtime->Describe_State().size() == 7);
+
+	match.Host.Damage(killed, 0, 1000);
+	CHECK(match.Runtime->Describe_State().size() == 7);
+	match.Host.Objects.erase(sold);
+	match.Frame();
+	CHECK(match.Host.Has_Line("lost 7 nil"));
+	CHECK(match.Runtime->Describe_State().size() == 1);
+}
+
+
+TEST_CASE("data moves to the object that replaces another")
+{
+	MatchType match({{"t.lua", "on('created', function(e) if e.object:type() == 'MCV' then e.object.data.name = 'first' "
+		"else print(e.object.data.name) end end)"}});
+	match.Start();
+	int const vehicle = match.Host.Spawn("MCV", 0, CellType{1, 1});
+	match.Frame();
+	int const building = match.Host.Spawn("YARD", 0, CellType{1, 1});
+	match.Runtime->Move_Object_Data(vehicle, building);
+	match.Host.Objects.erase(vehicle);
+	match.Frame();
+	CHECK(match.Host.Has_Line("t.lua: first"));
+	CHECK(match.Runtime->Describe_State().back() == "t.lua object " + std::to_string(building) + ".name = \"first\"");
+}
+
+
+TEST_CASE("a shield kept in data absorbs damage, also after a load")
+{
+	std::vector<SourceType> const sources = {{"t.lua", R"(
+on("created", function(e) e.object.data.shield = 25 game.house(0).data.units = (game.house(0).data.units or 0) + 1 end)
+on("before_damage", function(e)
+  local shield = e.target.data.shield or 0
+  local absorbed = math.min(shield, e.amount)
+  e.target.data.shield = shield - absorbed
+  e:add(-absorbed)
+end)
+on("damaged", function(e) print(e.target:health(), e.target.data.shield, game.house(0).data.units) end)
+)"}};
+	MatchType match(sources);
+	match.Start();
+	int const id = match.Host.Spawn("A", 0, CellType{1, 1});
+	match.Frame();
+	match.Host.Damage(id, 0, 10);
+	CHECK(match.Host.Objects.at(id).Health == 100);
+
+	std::vector<std::uint8_t> bytes;
+	match.Runtime->Save(bytes);
+	MatchType loaded(sources);
+	loaded.Host.Objects = match.Host.Objects;
+	loaded.Host.FrameNumber = match.Host.FrameNumber;
+	std::string error;
+	REQUIRE_MESSAGE(loaded.Runtime->Restore(bytes, error), error);
+
+	for (MatchType * const each : {&match, &loaded}) {
+		each->Host.Damage(id, 0, 20);
+		each->Frame();
+		CHECK(each->Host.Lines == std::vector<std::string>{"t.lua: 95 0 1"});
+	}
+	CHECK(match.Runtime->Checksum(64) == loaded.Runtime->Checksum(64));
+}
+
+
 TEST_CASE("cells have methods and are saved as plain tables")
 {
 	std::string const spawn = "local o = world.spawn('A', { house = game.house(0), cell = { x = 3, y = 4 } }) local c = o:cell() ";
@@ -884,5 +1011,5 @@ TEST_CASE("one match gives the same checksums in every build")
 		MESSAGE(line);
 	}
 	CHECK(match.Host.Lines.empty());
-	CHECK(result == 11575155551392244255ull);
+	CHECK(result == 9902236299447946083ull);
 }

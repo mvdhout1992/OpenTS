@@ -91,6 +91,10 @@ namespace Script
 
 			bool Has_Handlers(EventKind kind) const;
 			void Queue(EventType event);
+
+			// Gives one object's data to another that takes its place in the game.
+			void Move_Object_Data(int from, int to);
+
 			int Before_Damage(int target, int source, int amount, std::string const & warhead);
 			void Run_Frame(void);
 

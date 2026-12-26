@@ -77,6 +77,7 @@
 #include "infatype.h"
 #include "levitate.h"
 #include "mission.h"
+#include "modscript.h"
 #include "movie.h"
 #include "overtype.h"
 #include "powerup.h"
@@ -878,6 +879,7 @@ bool RulesClass::Addition(CCINIClass const & ini)
 	Combat_Damage(ini);
 	Audio_Visual_Rules(ini);
 	Special_Weapons(ini);
+	ModScript::Read_Rules(ini);
 
 	BEnd(BENCH_RULES);
 

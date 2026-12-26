@@ -13,9 +13,11 @@
 #include "script/scriptimpl.h"
 
 #include <algorithm>
+#include <charconv>
 #include <climits>
 #include <cstring>
 #include <new>
+#include <system_error>
 #include <type_traits>
 
 namespace Script
@@ -26,6 +28,8 @@ namespace {
 constexpr char const * STATE_TYPE = "saved table";
 constexpr char const * SUBSCRIPTION_TYPE = "subscription";
 constexpr char const * DAMAGE_TYPE = "OpenTS.Damage";
+
+constexpr char const * STATE_LIMIT_TEXT = "the scripts keep more than %d values in state and data";
 
 constexpr lua_Integer MODIFIER_LIMIT = 1000000000;
 constexpr lua_Integer MAX_TIMER_FRAMES = 10000000;
@@ -107,6 +111,27 @@ int Push_Handles(lua_State * lua, char const * type, std::vector<int> ids)
 		lua_rawseti(lua, -2, lua_Integer(index) + 1);
 	}
 	return(1);
+}
+
+
+void Push_Ini_Value(lua_State * lua, std::string const & value)
+{
+	std::int64_t number = 0;
+	char const * const end = value.data() + value.size();
+	std::from_chars_result const result = std::from_chars(value.data(), end, number);
+	std::string lower = value;
+	for (char & letter : lower) {
+		letter = letter >= 'A' && letter <= 'Z' ? char(letter + ('a' - 'A')) : letter;
+	}
+	if (result.ec == std::errc() && result.ptr == end) {
+		lua_pushinteger(lua, number);
+	} else if (lower == "yes" || lower == "true") {
+		lua_pushboolean(lua, true);
+	} else if (lower == "no" || lower == "false") {
+		lua_pushboolean(lua, false);
+	} else {
+		lua_pushlstring(lua, value.data(), value.size());
+	}
 }
 
 
@@ -195,7 +220,7 @@ int State_Newindex(lua_State * lua)
 	ImplType & impl = ImplType::From(lua);
 	TablePtr const & table = Check_State(lua, 1);
 	if (table->Is_Removed()) {
-		return(luaL_error(lua, "this table was removed from state, so it can't be changed"));
+		return(luaL_error(lua, "this table was removed from state or data, so it can't be changed"));
 	}
 	KeyType const key = To_Key(lua, 2);
 	ValueType const * const old = table->Find(key);
@@ -211,7 +236,7 @@ int State_Newindex(lua_State * lua)
 	int const change = Count_Entries(value) - (old != nullptr ? Count_Entries(*old) : 0);
 	impl.Charge(lua, 5 + (old != nullptr ? Count_Entries(*old) : 0));
 	if (change > 0 && impl.StateCount + change > impl.Limits.StateEntries) {
-		return(luaL_error(lua, "the scripts keep more than %d values in state", impl.Limits.StateEntries));
+		return(luaL_error(lua, STATE_LIMIT_TEXT, impl.Limits.StateEntries));
 	}
 	impl.StateCount += change;
 	table->Set(key, std::move(value));
@@ -287,6 +312,94 @@ int Handle_Text(lua_State * lua)
 	char const * const type = Upvalue_Type(lua);
 	lua_pushfstring(lua, "%s %d", type, Handle_ID(lua, 1, type));
 	return(1);
+}
+
+
+// The current script's data for the ID, as a saved table.
+int Push_Data(lua_State * lua, ImplType::DataType & data, int id)
+{
+	TablePtr & table = data[id];
+	if (table == nullptr) {
+		table = std::make_shared<TableClass>();
+	}
+	Push_State(lua, table);
+	return(1);
+}
+
+
+ImplType::ScriptType & Current_Script(lua_State * lua)
+{
+	ImplType & impl = ImplType::From(lua);
+	return(impl.Scripts[std::size_t(impl.CurrentScript)]);
+}
+
+
+int Object_Data(lua_State * lua)
+{
+	Check_Running(lua);
+	int const id = Check_Object(lua, 1);
+	return(Push_Data(lua, Current_Script(lua).ObjectData, id));
+}
+
+
+int House_Data(lua_State * lua)
+{
+	Check_Running(lua);
+	int const id = Check_House(lua, 1);
+	return(Push_Data(lua, Current_Script(lua).HouseData, id));
+}
+
+
+// Replaces all of the data. Setting it to nil clears it.
+int Set_Data(lua_State * lua, ImplType::DataType & data, int id)
+{
+	ImplType & impl = ImplType::From(lua);
+	TablePtr table = std::make_shared<TableClass>();
+	if (!lua_isnil(lua, 3)) {
+		ValueType const value = To_Value(lua, 3);
+		TablePtr const * const copy = std::get_if<TablePtr>(&value);
+		if (copy == nullptr) {
+			return(luaL_error(lua, "data must be a table, such as { shield = 100 }"));
+		}
+		table = *copy;
+	}
+
+	TablePtr & place = data[id];
+	int const change = table->Count() - (place != nullptr ? place->Count() : 0);
+	if (change > 0 && impl.StateCount + change > impl.Limits.StateEntries) {
+		return(luaL_error(lua, STATE_LIMIT_TEXT, impl.Limits.StateEntries));
+	}
+	impl.StateCount += change;
+	if (place != nullptr) {
+		place->Mark_Removed();
+	}
+	place = table;
+	return(0);
+}
+
+
+void Check_Data_Field(lua_State * lua, char const * type)
+{
+	if (lua_type(lua, 2) != LUA_TSTRING || std::strcmp(lua_tostring(lua, 2), "data") != 0) {
+		luaL_error(lua, "only .data can be set on this %s; keep your own values in it", type);
+	}
+	Check_Running(lua);
+}
+
+
+int Object_Newindex(lua_State * lua)
+{
+	Check_Data_Field(lua, OBJECT_TYPE);
+	int const id = Check_Object(lua, 1);
+	return(Set_Data(lua, Current_Script(lua).ObjectData, id));
+}
+
+
+int House_Newindex(lua_State * lua)
+{
+	Check_Data_Field(lua, HOUSE_TYPE);
+	int const id = Check_House(lua, 1);
+	return(Set_Data(lua, Current_Script(lua).HouseData, id));
 }
 
 
@@ -438,6 +551,16 @@ constexpr luaL_Reg HOUSE_METHODS[] = {
 	{"is_defeated", House_Is_Defeated},
 	{"is_human", House_Is_Human},
 	{"message", House_Message},
+	{nullptr, nullptr},
+};
+
+constexpr luaL_Reg OBJECT_FIELDS[] = {
+	{"data", Object_Data},
+	{nullptr, nullptr},
+};
+
+constexpr luaL_Reg HOUSE_FIELDS[] = {
+	{"data", House_Data},
 	{nullptr, nullptr},
 };
 
@@ -866,10 +989,21 @@ void Add_Methods(lua_State * lua, char const * type, luaL_Reg const * methods)
 
 namespace {
 
+void Set_Newindex(lua_State * lua, char const * type, lua_CFunction function)
+{
+	luaL_getmetatable(lua, type);
+	lua_pushcfunction(lua, function);
+	lua_setfield(lua, -2, "__newindex");
+	lua_pop(lua, 1);
+}
+
+
 void Create_Types(lua_State * lua)
 {
-	Create_Handle_Type(lua, OBJECT_TYPE, OBJECT_METHODS);
-	Create_Handle_Type(lua, HOUSE_TYPE, HOUSE_METHODS);
+	Create_Handle_Type(lua, OBJECT_TYPE, OBJECT_METHODS, OBJECT_FIELDS);
+	Create_Handle_Type(lua, HOUSE_TYPE, HOUSE_METHODS, HOUSE_FIELDS);
+	Set_Newindex(lua, OBJECT_TYPE, Object_Newindex);
+	Set_Newindex(lua, HOUSE_TYPE, House_Newindex);
 	Create_Handle_Type(lua, SUBSCRIPTION_TYPE, SUBSCRIPTION_METHODS);
 
 	luaL_newmetatable(lua, CELL_TYPE);
@@ -1067,6 +1201,18 @@ void Push_Event(lua_State * lua, EventType const & event)
 	}
 	if (event.Kind == EventKind::BEFORE_DAMAGE) {
 		luaL_setmetatable(lua, DAMAGE_TYPE);
+	}
+
+	// The object is gone, so its handle can no longer reach the data.
+	if (event.Kind == EventKind::DESTROYED) {
+		ImplType::DataType const & data = Current_Script(lua).ObjectData;
+		auto const entry = data.find(Destroyed_ID(event));
+		if (entry != data.end()) {
+			Push_State(lua, entry->second);
+		} else {
+			lua_newtable(lua);
+		}
+		lua_setfield(lua, -2, "data");
 	}
 }
 

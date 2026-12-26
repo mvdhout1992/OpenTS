@@ -138,6 +138,7 @@
 #include "isotype.h"
 #include "lightcon.h"
 #include "mixfile.h"
+#include "modscript.h"
 #include "mono.h"
 #include "overlay.h"
 #include "overtype.h"
@@ -2064,6 +2065,7 @@ bool UnitClass::Try_To_Deploy(void)
 					building->ActLike = ActLike;
 					building->Group = Group;
 					ControlGroups.Transfer(this, building);
+					ModScript::Replaced(*this, *building);
 					building->Veterancy.Set_Experience(Veterancy.Get_Experience(), false);
 					building->LimpetType = LimpetType;
 					building->LimpetSpeedFactor = LimpetSpeedFactor;

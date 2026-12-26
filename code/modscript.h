@@ -36,6 +36,12 @@ namespace ModScript
 	// Remembers which optional scripts the map asks for in its [MapScripts] section.
 	void Read_Map(CCINIClass const & ini);
 
+	// Collects the Lua.* keys of the types in one rules file or map. A later file wins.
+	void Read_Rules(CCINIClass const & ini);
+
+	// Returns nullptr when the section has no key named Lua.<key>.
+	std::string const * Find_Rules_Key(char const * section, char const * key);
+
 	bool Start(std::string & error);
 	void Clear(void);
 	bool Serialize(SaveStreamClass & stream);
@@ -46,6 +52,7 @@ namespace ModScript
 	void Damaged(TechnoClass const & target, TechnoClass const * source, int damage);
 	void Destroyed(TechnoClass const & object, TechnoClass const * source);
 	void Created(TechnoClass const & object);
+	void Replaced(TechnoClass const & object, TechnoClass const & replacement);
 	void Captured(BuildingClass const & building, HouseClass const & oldhouse);
 	void House_Defeated(HouseClass const & house);
 

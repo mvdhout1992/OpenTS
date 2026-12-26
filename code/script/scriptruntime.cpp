@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <climits>
 #include <cstdlib>
+#include <set>
 #include <stdexcept>
 
 namespace Script
@@ -28,7 +29,7 @@ constexpr int STATE_CHECK_FRAMES = 64;
 constexpr std::size_t RECENT_CALLS = 256;
 constexpr int MAX_INLINE_DEPTH = 8;
 constexpr char SAVE_MAGIC[4] = {'O', 'T', 'S', 'L'};
-constexpr int SAVE_VERSION = 1;
+constexpr int SAVE_VERSION = 2;
 
 constexpr char const * EVENT_NAMES[] = {
 	"match_start",
@@ -97,6 +98,60 @@ FieldType Load_Field(ReaderClass & reader)
 	}
 }
 
+
+// Reading data that is not there creates an empty table. Leaving those out keeps a save and
+// the checksum the same whether or not a script looked.
+void Save_Data(WriterClass & writer, std::map<int, TablePtr> const & data)
+{
+	writer.Integer(std::count_if(data.begin(), data.end(), [](auto const & entry) {return(!entry.second->Entries().empty());}));
+	for (auto const & [id, table] : data) {
+		if (!table->Entries().empty()) {
+			writer.Integer(id);
+			writer.Value(ValueType(table));
+		}
+	}
+}
+
+
+std::map<int, TablePtr> Load_Data(ReaderClass & reader, int & count)
+{
+	std::map<int, TablePtr> data;
+	std::int64_t const tables = reader.Integer(0, INT_MAX);
+	for (std::int64_t index = 0; index < tables && reader.Is_Valid(); index++) {
+		int const id = int(reader.Integer(INT_MIN, INT_MAX));
+		ValueType const value = reader.Value();
+		TablePtr const * const table = std::get_if<TablePtr>(&value);
+		if (table == nullptr) {
+			reader.Fail();
+			break;
+		}
+		count += (*table)->Count();
+		data[id] = *table;
+	}
+	return(data);
+}
+
+
+void Describe_Data(std::vector<std::string> & lines, std::string const & path, std::map<int, TablePtr> const & data)
+{
+	for (auto const & [id, table] : data) {
+		if (!table->Entries().empty()) {
+			Describe(lines, path + std::to_string(id), ValueType(table));
+		}
+	}
+}
+
+}
+
+
+int Destroyed_ID(EventType const & event)
+{
+	for (auto const & [name, field] : event.Fields) {
+		if (std::int64_t const * const id = std::get_if<std::int64_t>(&field); id != nullptr && name == "object_id") {
+			return(int(*id));
+		}
+	}
+	return(0);
 }
 
 
@@ -431,6 +486,55 @@ void RuntimeClass::ImplClass::Queue_Event(EventType event)
 }
 
 
+void RuntimeClass::ImplClass::Remove_Data(TablePtr const & table)
+{
+	StateCount -= table->Count();
+	table->Mark_Removed();
+}
+
+
+/// <summary>
+/// Removes the data of every object that is gone. An object with a destroyed event that still
+/// waits keeps its data until the handlers have seen it.
+/// </summary>
+void RuntimeClass::ImplClass::Remove_Dead_Data(void)
+{
+	std::set<std::int64_t> waiting;
+	for (EventType const & event : Events) {
+		if (event.Kind == EventKind::DESTROYED) {
+			waiting.insert(Destroyed_ID(event));
+		}
+	}
+	for (ScriptType & script : Scripts) {
+		std::erase_if(script.ObjectData, [&](auto const & entry) {
+			if (Host.Is_Object(entry.first) || waiting.contains(entry.first)) {
+				return(false);
+			}
+			Remove_Data(entry.second);
+			return(true);
+		});
+	}
+}
+
+
+void RuntimeClass::ImplClass::Move_Object_Data(int from, int to)
+{
+	for (ScriptType & script : Scripts) {
+		auto const old = script.ObjectData.find(from);
+		if (old == script.ObjectData.end() || from == to) {
+			continue;
+		}
+		TablePtr const table = old->second;
+		script.ObjectData.erase(old);
+		TablePtr & place = script.ObjectData[to];
+		if (place != nullptr) {
+			Remove_Data(place);
+		}
+		place = table;
+	}
+}
+
+
 /// <summary>
 /// Runs the timers that are due and then the queued events, in order. Events that the
 /// scripts cause wait for the next frame. When the frame's instruction limit is reached, the
@@ -472,6 +576,7 @@ void RuntimeClass::ImplClass::Run_Frame(void)
 		Events.pop_front();
 	}
 
+	Remove_Dead_Data();
 	LastFrameUsed = std::exchange(FrameUsed, 0);
 }
 
@@ -560,6 +665,8 @@ void RuntimeClass::ImplClass::Save(std::vector<std::uint8_t> & bytes) const
 	}
 	for (ScriptType const & script : Scripts) {
 		writer.Value(ValueType(script.State));
+		Save_Data(writer, script.ObjectData);
+		Save_Data(writer, script.HouseData);
 		writer.Integer(script.Instructions);
 	}
 
@@ -624,6 +731,8 @@ bool RuntimeClass::ImplClass::Restore(std::span<std::uint8_t const> bytes, std::
 	}
 
 	std::vector<TablePtr> states;
+	std::vector<DataType> objects;
+	std::vector<DataType> houses;
 	std::vector<std::int64_t> instructions;
 	int count = 0;
 	for (std::size_t index = 0; index < Scripts.size(); index++) {
@@ -635,6 +744,8 @@ bool RuntimeClass::ImplClass::Restore(std::span<std::uint8_t const> bytes, std::
 		}
 		count += (*table)->Count();
 		states.push_back(*table);
+		objects.push_back(Load_Data(reader, count));
+		houses.push_back(Load_Data(reader, count));
 		instructions.push_back(reader.Integer());
 	}
 
@@ -691,6 +802,14 @@ bool RuntimeClass::ImplClass::Restore(std::span<std::uint8_t const> bytes, std::
 	for (std::size_t index = 0; index < Scripts.size(); index++) {
 		Scripts[index].State->Swap(*states[index]);
 		states[index]->Mark_Removed();
+		for (auto const & [id, table] : Scripts[index].ObjectData) {
+			table->Mark_Removed();
+		}
+		for (auto const & [id, table] : Scripts[index].HouseData) {
+			table->Mark_Removed();
+		}
+		Scripts[index].ObjectData = std::move(objects[index]);
+		Scripts[index].HouseData = std::move(houses[index]);
 		Scripts[index].Instructions = instructions[index];
 	}
 	StateCount = count;
@@ -737,6 +856,12 @@ bool RuntimeClass::Has_Handlers(EventKind kind) const
 void RuntimeClass::Queue(EventType event)
 {
 	Impl->Queue_Event(std::move(event));
+}
+
+
+void RuntimeClass::Move_Object_Data(int from, int to)
+{
+	Impl->Move_Object_Data(from, to);
 }
 
 
@@ -798,6 +923,8 @@ std::vector<std::string> RuntimeClass::Describe_State(void) const
 	std::vector<std::string> lines;
 	for (ImplClass::ScriptType const & script : Impl->Scripts) {
 		Describe(lines, script.Name + " state", ValueType(script.State));
+		Describe_Data(lines, script.Name + " object ", script.ObjectData);
+		Describe_Data(lines, script.Name + " house ", script.HouseData);
 	}
 	return(lines);
 }
