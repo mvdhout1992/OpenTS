@@ -9,6 +9,7 @@
 
 // The functions that scripts call to read and change the game.
 
+#include "script/scriptbind.h"
 #include "script/scriptimpl.h"
 
 #include <algorithm>
@@ -23,13 +24,14 @@ namespace Script
 namespace {
 
 constexpr char const * STATE_TYPE = "saved table";
-constexpr char const * OBJECT_TYPE = "object";
-constexpr char const * HOUSE_TYPE = "house";
 constexpr char const * SUBSCRIPTION_TYPE = "subscription";
 constexpr char const * DAMAGE_TYPE = "OpenTS.Damage";
 
 constexpr lua_Integer MODIFIER_LIMIT = 1000000000;
 constexpr lua_Integer MAX_TIMER_FRAMES = 10000000;
+
+
+}
 
 
 // ---- Reading arguments ----
@@ -56,26 +58,6 @@ int Handle_ID(lua_State * lua, int index, char const * type)
 }
 
 
-// The ID of an object that is still in the game.
-int Check_Object(lua_State * lua, int index)
-{
-	ImplType & impl = ImplType::From(lua);
-	int const id = Handle_ID(lua, index, OBJECT_TYPE);
-	impl.Charge(lua, 5);
-	if (!impl.Host.Is_Object(id)) {
-		luaL_error(lua, "object %d no longer exists; check :is_valid() first", id);
-	}
-	return(id);
-}
-
-
-int Check_House(lua_State * lua, int index)
-{
-	ImplType::From(lua).Charge(lua, 5);
-	return(Handle_ID(lua, index, HOUSE_TYPE));
-}
-
-
 void Push_Cell(lua_State * lua, CellType cell)
 {
 	lua_createtable(lua, 0, 2);
@@ -83,6 +65,7 @@ void Push_Cell(lua_State * lua, CellType cell)
 	lua_setfield(lua, -2, "x");
 	lua_pushinteger(lua, cell.Y);
 	lua_setfield(lua, -2, "y");
+	luaL_setmetatable(lua, CELL_TYPE);
 }
 
 
@@ -111,6 +94,61 @@ CellType Check_Cell(lua_State * lua, int index)
 std::string Cell_Text(CellType cell)
 {
 	return(std::to_string(cell.X) + "," + std::to_string(cell.Y));
+}
+
+
+int Push_Handles(lua_State * lua, char const * type, std::vector<int> ids)
+{
+	std::sort(ids.begin(), ids.end());
+	ImplType::From(lua).Charge(lua, std::int64_t(ids.size()) * 4);
+	lua_createtable(lua, int(ids.size()), 0);
+	for (std::size_t index = 0; index < ids.size(); index++) {
+		Push_Handle(lua, type, ids[index]);
+		lua_rawseti(lua, -2, lua_Integer(index) + 1);
+	}
+	return(1);
+}
+
+
+void Charge(lua_State * lua, std::int64_t instructions)
+{
+	ImplType::From(lua).Charge(lua, instructions);
+}
+
+
+void Check_Running(lua_State * lua)
+{
+	if (ImplType::From(lua).IsLoading) {
+		luaL_error(lua, "the match can't be read while scripts load; use on(\"match_start\", ...)");
+	}
+}
+
+
+void Begin_Change(lua_State * lua, std::string const & text)
+{
+	ImplType::From(lua).Begin_Change(lua, text);
+}
+
+
+namespace {
+
+// The ID of an object that is still in the game.
+int Check_Object(lua_State * lua, int index)
+{
+	ImplType & impl = ImplType::From(lua);
+	int const id = Handle_ID(lua, index, OBJECT_TYPE);
+	impl.Charge(lua, 5);
+	if (!impl.Host.Is_Object(id)) {
+		luaL_error(lua, "object %d no longer exists; check :is_valid() first", id);
+	}
+	return(id);
+}
+
+
+int Check_House(lua_State * lua, int index)
+{
+	ImplType::From(lua).Charge(lua, 5);
+	return(Handle_ID(lua, index, HOUSE_TYPE));
 }
 
 
@@ -213,7 +251,7 @@ char const * Upvalue_Type(lua_State * lua)
 }
 
 
-// Upvalue 2 is the table of methods.
+// Upvalue 2 is the table of methods, and upvalue 3 is the table of functions that read a field.
 int Handle_Index(lua_State * lua)
 {
 	int const id = Handle_ID(lua, 1, Upvalue_Type(lua));
@@ -222,7 +260,14 @@ int Handle_Index(lua_State * lua)
 		return(1);
 	}
 	lua_pushvalue(lua, 2);
-	lua_rawget(lua, lua_upvalueindex(2));
+	if (lua_rawget(lua, lua_upvalueindex(2)) != LUA_TNIL) {
+		return(1);
+	}
+	lua_pushvalue(lua, 2);
+	if (lua_rawget(lua, lua_upvalueindex(3)) != LUA_TNIL) {
+		lua_pushvalue(lua, 1);
+		lua_call(lua, 1, 1);
+	}
 	return(1);
 }
 
@@ -669,19 +714,6 @@ int Game_House(lua_State * lua)
 }
 
 
-int Push_Handles(lua_State * lua, char const * type, std::vector<int> ids)
-{
-	std::sort(ids.begin(), ids.end());
-	ImplType::From(lua).Charge(lua, std::int64_t(ids.size()) * 4);
-	lua_createtable(lua, int(ids.size()), 0);
-	for (std::size_t index = 0; index < ids.size(); index++) {
-		Push_Handle(lua, type, ids[index]);
-		lua_rawseti(lua, -2, lua_Integer(index) + 1);
-	}
-	return(1);
-}
-
-
 int Game_Houses(lua_State * lua)
 {
 	return(Push_Handles(lua, HOUSE_TYPE, ImplType::From(lua).Host.Houses()));
@@ -789,15 +821,21 @@ void Hide_Metatable(lua_State * lua)
 	lua_setfield(lua, -2, "__metatable");
 }
 
+}
 
-void Create_Handle_Type(lua_State * lua, char const * type, luaL_Reg const * methods)
+
+void Create_Handle_Type(lua_State * lua, char const * type, luaL_Reg const * methods, luaL_Reg const * fields)
 {
 	luaL_newmetatable(lua, type);
 
 	lua_pushstring(lua, type);
 	lua_newtable(lua);
 	luaL_setfuncs(lua, methods, 0);
-	lua_pushcclosure(lua, Handle_Index, 2);
+	lua_newtable(lua);
+	if (fields != nullptr) {
+		luaL_setfuncs(lua, fields, 0);
+	}
+	lua_pushcclosure(lua, Handle_Index, 3);
 	lua_setfield(lua, -2, "__index");
 
 	luaL_Reg const functions[] = {
@@ -813,11 +851,32 @@ void Create_Handle_Type(lua_State * lua, char const * type, luaL_Reg const * met
 }
 
 
+void Add_Methods(lua_State * lua, char const * type, luaL_Reg const * methods)
+{
+	luaL_getmetatable(lua, type);
+	lua_getfield(lua, -1, "__index");
+	if (!lua_istable(lua, -1)) {
+		lua_getupvalue(lua, -1, 2);
+		lua_remove(lua, -2);
+	}
+	luaL_setfuncs(lua, methods, 0);
+	lua_pop(lua, 2);
+}
+
+
+namespace {
+
 void Create_Types(lua_State * lua)
 {
 	Create_Handle_Type(lua, OBJECT_TYPE, OBJECT_METHODS);
 	Create_Handle_Type(lua, HOUSE_TYPE, HOUSE_METHODS);
 	Create_Handle_Type(lua, SUBSCRIPTION_TYPE, SUBSCRIPTION_METHODS);
+
+	luaL_newmetatable(lua, CELL_TYPE);
+	lua_newtable(lua);
+	lua_setfield(lua, -2, "__index");
+	Hide_Metatable(lua);
+	lua_pop(lua, 1);
 
 	luaL_newmetatable(lua, STATE_TYPE);
 	luaL_Reg const functions[] = {
@@ -925,7 +984,11 @@ ValueType To_Value(lua_State * lua, int index, int depth)
 		luaL_error(lua, "a %s can't be saved", luaL_typename(lua, index));
 	}
 	if (type == LUA_TTABLE && lua_getmetatable(lua, index) != 0) {
-		luaL_error(lua, "a table with a metatable can't be saved");
+		luaL_getmetatable(lua, CELL_TYPE);
+		if (lua_rawequal(lua, -1, -2) == 0) {
+			luaL_error(lua, "a table with a metatable can't be saved");
+		}
+		lua_pop(lua, 2);
 	}
 
 	luaL_checkstack(lua, 4, "tables are nested too deeply");
@@ -1033,6 +1096,7 @@ void Add_Api(lua_State * lua, int script)
 {
 	if (luaL_getmetatable(lua, STATE_TYPE) == LUA_TNIL) {
 		Create_Types(lua);
+		ImplType::From(lua).Host.Add_Types(lua);
 	}
 	lua_pop(lua, 1);
 
@@ -1054,6 +1118,7 @@ void Add_Api(lua_State * lua, int script)
 	lua_setfield(lua, -2, "world");
 	Push_State(lua, ImplType::From(lua).Scripts[script].State);
 	lua_setfield(lua, -2, "state");
+	ImplType::From(lua).Host.Add_Functions(lua);
 }
 
 }

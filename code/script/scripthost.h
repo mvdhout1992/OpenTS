@@ -17,6 +17,8 @@
 #include <variant>
 #include <vector>
 
+struct lua_State;
+
 namespace Script
 {
 	struct CellType
@@ -68,5 +70,10 @@ namespace Script
 
 			// Every machine makes this call, and only the house's own player sees the text.
 			virtual void Message_House(int id, std::string const & text) = 0;
+
+			// Add functions through scriptbind.h. Add_Types runs once, and Add_Functions runs for
+			// each script with the script's table of globals on top of the stack.
+			virtual void Add_Types(lua_State *) {}
+			virtual void Add_Functions(lua_State *) {}
 	};
 }
