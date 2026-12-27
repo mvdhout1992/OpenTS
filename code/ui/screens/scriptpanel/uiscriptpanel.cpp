@@ -81,9 +81,9 @@ class UIScriptPanelViewClass : public UIRmlViewClass
 
 		virtual void Sync(void) override
 		{
-			Asking = Data.State.Question != 0;
+			Silent = Data.State.Question == 0;
 			TimeWidth = std::to_string(Data.State.TimeLeft) + "%";
-			Model.DirtyVariable("asking");
+			Model.DirtyVariable("silent");
 			Model.DirtyVariable("text");
 			Model.DirtyVariable("answers");
 			Model.DirtyVariable("locked");
@@ -113,7 +113,7 @@ class UIScriptPanelViewClass : public UIRmlViewClass
 			UIScriptPanelState & state = Data.State;
 			return(model.RegisterArray<std::vector<UIScriptPanelAnswer>>()
 				&& model.RegisterArray<std::vector<UIScriptPanelButton>>()
-				&& model.Bind("asking", &Asking)
+				&& model.Bind("silent", &Silent)
 				&& model.Bind("text", &state.Text)
 				&& model.Bind("answers", &state.Answers)
 				&& model.Bind("locked", &state.Locked)
@@ -132,7 +132,7 @@ class UIScriptPanelViewClass : public UIRmlViewClass
 
 	private:
 		UIScriptPanelPresenterClass & Data;
-		bool Asking = false;
+		bool Silent = true;
 		Rml::String TimeWidth = "0%";
 };
 
