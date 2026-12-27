@@ -116,6 +116,7 @@
 #include "language/language.h"
 #include "lightcon.h"
 #include "mixfile.h"
+#include "modscript.h"
 #include "mono.h"
 #include "overlay.h"
 #include "overtype.h"
@@ -710,6 +711,42 @@ void InfantryClass::Draw_It(Point2D const & xpoint, Rect const & cliprect) const
 }
 
 
+/// <summary>
+/// Whether the match lets an engineer only damage this enemy object, because it is not weak
+/// enough to capture yet.
+/// </summary>
+bool InfantryClass::Only_Damages(TechnoClass const & target) const
+{
+	return(Session.Type != GAME_NORMAL && Session.Options.CrapEngineers && target.HealthRatio > Rule->ConditionRed
+		&& target.House->Class->HeapID != HouseTypeClass::From_Name("Neutral"));
+}
+
+
+/// <summary>
+/// Whether this engineer takes over the building when it goes in now.
+/// </summary>
+bool InfantryClass::Will_Capture(TechnoClass const & target) const
+{
+	if (!Class->IsEngineer || target.RTTI != RTTI_BUILDING || House->Is_Ally(&target)) {
+		return(false);
+	}
+	BuildingTypeClass const & type = *static_cast<BuildingClass const &>(target).Class;
+	return(type.IsCaptureable && !type.IsBridgeRepairHut && !Only_Damages(target));
+}
+
+
+/// <summary>
+/// Sends the soldier away from an object that a script does not let it capture.
+/// </summary>
+void InfantryClass::Give_Up_Capture(void)
+{
+	Assign_Target(NULL);
+	Assign_Destination(NULL);
+	Assign_Mission(MISSION_GUARD);
+	Scatter(COORD_NONE, true, true);
+}
+
+
 /***********************************************************************************************
  * InfantryClass::Per_Cell_Process -- Handles special operations that occur once per cell.     *
  *                                                                                             *
@@ -744,6 +781,11 @@ void InfantryClass::Per_Cell_Process(PCPType why)
 				TechnoClass * tech = (TechnoClass *)NavCom;
 				if (tech != NULL) {
 					if (PositionCell == tech->PositionCell) {
+						if (tech->House != House && !ModScript::Before_Capture(*tech, *this)) {
+							Give_Up_Capture();
+							BEnd(BENCH_PCP);
+							return;
+						}
 						if (tech->Tag) {
 							tech->Tag->Spring(TEVENT_PLAYER_ENTERED, this);
 						}
@@ -774,6 +816,11 @@ void InfantryClass::Per_Cell_Process(PCPType why)
 			TechnoClass * tech = cellptr->Cell_Building();
 
 			if (tech != NULL && (tech == NavCom || tech == TarCom)) {
+				if (Will_Capture(*tech) && !ModScript::Before_Capture(*tech, *this)) {
+					Give_Up_Capture();
+					BEnd(BENCH_PCP);
+					return;
+				}
 				if (tech->Tag) {
 					tech->Tag->Spring(TEVENT_PLAYER_ENTERED, this);
 				}
@@ -811,19 +858,17 @@ void InfantryClass::Per_Cell_Process(PCPType why)
 					**	enemy building is.
 					*/
 					else if (House->Is_Ally(tech)) {
+						bool const isdamaged = tech->Strength < tech->TClass->MaxStrength;
 						tech->Renovate();
-					} else {
-						bool iscapturable = false;
-						if (tech->RTTI == RTTI_BUILDING) {
-							iscapturable = ((BuildingClass *)tech)->Class->IsCaptureable;
+						if (isdamaged) {
+							ModScript::Repaired(*tech);
 						}
-
-						if (Session.Type != GAME_NORMAL && Session.Options.CrapEngineers && tech->HealthRatio > Rule->ConditionRed
-							&& tech->House->Class->HeapID != HouseTypeClass::From_Name("Neutral")) {
+					} else {
+						if (Only_Damages(*tech)) {
 							int maxdamage = tech->Strength - int(tech->TClass->MaxStrength * Rule->ConditionRed / 2);
 							int damage = std::min<double>((tech->TClass->MaxStrength) * ((1 - Rule->ConditionRed / 2) / 2), maxdamage);
 							tech->Take_Damage(damage, 0, Rule->C4Warhead, this, true);
-						} else if (iscapturable) {
+						} else if (Will_Capture(*tech)) {
 							if (tech->Tag) {
 								tech->Tag->Spring(TEVENT_PLAYER_ENTERED, this);
 							}
@@ -913,6 +958,7 @@ void InfantryClass::Per_Cell_Process(PCPType why)
 						IsOnBridge = false;
 						Limbo();
 						techno->Cargo.Attach(this);
+						ModScript::Entered_Transport(*this, *techno);
 						Sound_Effect(techno->TClass->EnterTransportSound, techno->PositionCoord);
 						Hidden();
 					} else {
@@ -3453,6 +3499,10 @@ bool InfantryClass::Theft_AI(void)
 	 */
 	if (abs(z - coord.Z) < LEVEL_LEPTON_H) {
 		if (Distance_To(unit) < CELL_LEPTON / 2) {
+			if (!ModScript::Before_Capture(*unit, *this)) {
+				Give_Up_Capture();
+				return(false);
+			}
 			if (unit->Tag != NULL) {
 				unit->Tag->Spring(TEVENT_PLAYER_ENTERED, this);
 			}

@@ -140,6 +140,7 @@
 #include "tag.h"
 #include "tagtype.h"
 #include "terrtype.h"
+#include "ui/screens/scriptpanel/uiscriptpanel.h"
 #include "uitooltip.h"
 #include "unittype.h"
 #include "vein.h"
@@ -1721,6 +1722,12 @@ void DisplayClass::Mouse_Right_Press(Point2D const & point)
 /// </summary>
 void DisplayClass::Mouse_Right_Release(Point2D const & point)
 {
+	if (UI_Script_Panel_Targeting()) {
+		UI_Script_Panel_Cancel_Target();
+		Set_Default_Mouse(MOUSE_NORMAL, Map.IsSmall);
+		return;
+	}
+
 	if (PendingObjectPtr && PendingObjectPtr->Is_Techno()) {
 		//PendingObjectPtr->Transmit_Message(RADIO_OVER_OUT);
 		PendingObjectPtr = NULL;
@@ -2167,6 +2174,11 @@ void Bandbox_Selection_Callback(ObjectClass *object);
  *=============================================================================================*/
 void DisplayClass::Mouse_Left_Release(Coord const & coord, Cell const & cell, ObjectClass * object, ActionType action, bool wsmall)
 {
+	if (!wsmall && UI_Script_Panel_Targeting()) {
+		UI_Script_Panel_Choose_Target(cell);
+		return;
+	}
+
 	if (object != NULL && ScenarioActive && GameActive && !Debug_Map && object->Visual_Character() == VISUAL_HIDDEN) {
 		object = NULL;
 	}
@@ -2391,7 +2403,7 @@ void Bandbox_Selection_Callback(ObjectClass *object)
  *=============================================================================================*/
 void DisplayClass::Mouse_Left_Press(Point2D const & point)
 {
-	if (!IsRepairMode && !IsPowerMode && !IsSellMode && IsTargettingMode == SUPER_NONE && !PendingObject) {
+	if (!IsRepairMode && !IsPowerMode && !IsSellMode && IsTargettingMode == SUPER_NONE && !PendingObject && !UI_Script_Panel_Targeting()) {
 		IsTentative = true;
 		BandX = point.X;
 		BandY = point.Y;

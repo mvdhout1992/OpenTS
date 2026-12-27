@@ -111,6 +111,7 @@
 #include "ion.h"
 #include "ipiggy.h"
 #include "loco.h"
+#include "modscript.h"
 #include "mono.h"
 #include "partsys.h"
 #include "revent.h"
@@ -2811,7 +2812,9 @@ void FootClass::Sell_Back()
 		Speak(VOX_UNIT_SOLD);
 		Sound_Effect(Rule->SellSound);
 	}
-	House->Refund_Money(Refund_Amount(), INCOME_SOLD_UNIT);
+	int const price = Refund_Amount();
+	House->Refund_Money(price, INCOME_SOLD_UNIT);
+	ModScript::Sold(*this, price);
 	Stun();
 	Limbo();
 	Delete_Me();

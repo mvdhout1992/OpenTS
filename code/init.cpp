@@ -186,6 +186,7 @@
 #include "ui/screens/campaign/uicampaign.h"
 #include "ui/screens/diplomacy/uidiplomacy.h"
 #include "ui/screens/menu/uimenu.h"
+#include "ui/screens/scriptpanel/uiscriptpanel.h"
 #include "ui/screens/version/uiversion.h"
 #include "ui/uienginehost.h"
 #include "uicontrol.h"
@@ -5165,6 +5166,37 @@ class QuickLoadCommandClass : public CommandClass
 };
 
 
+class ScriptButtonCommandClass : public CommandClass
+{
+	public:
+		ScriptButtonCommandClass(int number) : Team(number) {}
+
+		virtual char const * Get_Unique_Name(void) const override {
+			return(Team_Command_String(UniqueName, "ScriptButton_%d", Team));
+		}
+		virtual char const * Get_Display_Name(void) const override {
+			return(Team_Command_String(DisplayName, Fetch_String(TXT_SCRIPT_BUTTON), Team));
+		}
+		virtual char const * Get_Category(void) const override {
+			return(Fetch_String((TXT_INTERFACE)));
+		}
+		virtual char const * Get_Description(void) const override {
+			return(Team_Command_String(Description, Fetch_String(TXT_SCRIPT_BUTTON_DESC), Team));
+		}
+
+		virtual void Execute(void) const override {
+			UI_Script_Panel_Press(Team);
+		}
+
+	private:
+		// The place of the button in the panel. The manual's extractor expects this name.
+		int Team;
+
+		mutable std::string UniqueName;
+		mutable std::string DisplayName;
+		mutable std::string Description;
+};
+
 class IncreaseGameSpeedCommandClass : public CommandClass
 {
 	public:
@@ -5480,6 +5512,15 @@ static void Init_Commands(void)
 	AllCommands.Add(new QuickLoadCommandClass);
 	AllCommands.Add(new IncreaseGameSpeedCommandClass);
 	AllCommands.Add(new DecreaseGameSpeedCommandClass);	
+
+	AllCommands.Add(new ScriptButtonCommandClass(1));
+	AllCommands.Add(new ScriptButtonCommandClass(2));
+	AllCommands.Add(new ScriptButtonCommandClass(3));
+	AllCommands.Add(new ScriptButtonCommandClass(4));
+	AllCommands.Add(new ScriptButtonCommandClass(5));
+	AllCommands.Add(new ScriptButtonCommandClass(6));
+	AllCommands.Add(new ScriptButtonCommandClass(7));
+	AllCommands.Add(new ScriptButtonCommandClass(8));
 
 	const CommandClass * chatallcmd = new ChatToAllCommandClass;
 	AllCommands.Add(chatallcmd);

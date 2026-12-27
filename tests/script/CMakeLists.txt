@@ -10,6 +10,7 @@ opents_add_test(ScriptTest
         script/scriptprompt.cpp
         script/scriptruntime.cpp
         script/scriptvalue.cpp
+        script/scriptwatch.cpp
         sha256.cpp
     LIBRARIES opentslua
     DEFINITIONS WIN32 _WINDOWS _MBCS NOMINMAX OPENTS_SOURCE_DIR="${CMAKE_SOURCE_DIR}"

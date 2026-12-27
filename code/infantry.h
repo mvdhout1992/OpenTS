@@ -244,6 +244,9 @@ class InfantryClass : public FootClass
 		bool Is_JumpJet(void) const;
 		bool Should_JumpJet_Fly(Cell const & from, Cell const & to);
 		virtual bool Can_Deploy_Now(void) const override;
+		bool Only_Damages(TechnoClass const & target) const;
+		bool Will_Capture(TechnoClass const & target) const;
+		void Give_Up_Capture(void);
 
 		/*
 		**	Translation table to convert facing into infantry shape number. This special

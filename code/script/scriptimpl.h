@@ -21,6 +21,7 @@
 #include <cstdint>
 #include <deque>
 #include <map>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -104,6 +105,7 @@ namespace Script
 				std::string Text;
 				std::string Tip;
 				bool IsEnabled = true;
+				bool HasTarget = false;
 
 				// Set until the next frame, so that a player cannot fill the event queue.
 				bool IsPressed = false;
@@ -116,8 +118,28 @@ namespace Script
 				std::map<int, ButtonType> Buttons;
 			};
 
+			// A rectangle between two cells, or a circle around From when Radius is not negative.
+			struct AreaType
+			{
+				CellType From;
+				CellType To;
+				int Radius = -1;
+
+				// The units inside at the last check and the house that owned each.
+				std::map<int, int> Units;
+			};
+			using AreaKey = std::pair<int, std::string>;
+
+			struct WatchesType
+			{
+				std::set<int> LowPower;
+				std::map<AreaKey, AreaType> Areas;
+			};
+
 			struct ModifiersType
 			{
+				// Unset for an event without a number, which a handler can only cancel.
+				bool HasAmount = false;
 				std::int64_t Add = 0;
 				std::int64_t Percent = 0;
 				bool IsCanceled = false;
@@ -141,11 +163,12 @@ namespace Script
 			bool Press(int house, int number, int answer);
 			PanelType Panel(int house) const;
 			void Describe_Prompts(std::vector<std::string> & lines) const;
+			void Describe_Watches(std::vector<std::string> & lines) const;
 
 			// Counts work that the instruction hook does not see. Raises a Lua error at the limit.
 			void Charge(lua_State * lua, std::int64_t instructions);
 
-			// Records a call that changes the game. Raises a Lua error inside before_damage.
+			// Records a call that changes the game. Raises a Lua error inside a before_ handler.
 			void Begin_Change(lua_State * lua, std::string const & text);
 
 			HostClass & Host;
@@ -168,6 +191,9 @@ namespace Script
 			std::map<int, QuestionType> Questions;
 			std::map<int, ButtonType> Buttons;
 			int NextPrompt = 1;
+
+			std::map<AreaKey, AreaType> Areas;
+			std::set<int> LowPower;
 
 			bool IsLoading = false;
 			int CurrentScript = -1;
@@ -200,6 +226,11 @@ namespace Script
 			void Update_Prompts(void);
 			void Save_Prompts(WriterClass & writer) const;
 			void Load_Prompts(ReaderClass & reader, PromptsType & prompts) const;
+			void Queue_Area(EventKind kind, AreaKey const & key, int unit, int house);
+			void Update_Areas(void);
+			void Update_Power(void);
+			void Save_Watches(WriterClass & writer) const;
+			void Load_Watches(ReaderClass & reader, WatchesType & watches) const;
 			std::string Busiest_Script(void) const;
 	};
 
@@ -210,7 +241,7 @@ namespace Script
 	// Tells if handlers of this event run at once and decide something.
 	bool Is_Decision(EventKind kind);
 
-	// The ID of the object that a destroyed event is about.
+	// The ID of the object that a destroyed or sold event is about, or 0 for any other event.
 	int Destroyed_ID(EventType const & event);
 
 	// Reads the keys of the table at the index in key order. Raises a Lua error when a key is
@@ -238,4 +269,7 @@ namespace Script
 
 	// Adds the house methods for questions and buttons.
 	void Add_Prompts(lua_State * lua);
+
+	// Adds the functions for areas to the table on top of the stack.
+	void Add_Area_Functions(lua_State * lua);
 }

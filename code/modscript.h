@@ -60,9 +60,15 @@ namespace ModScript
 	void Run_Frame(void);
 
 	int Before_Damage(TechnoClass const & target, TechnoClass const * source, int damage, WarheadTypeClass const * warhead);
+
 	// Asks the scripts if the house may build the type, and shows the house's own player why not.
 	// The price goes in as the normal price and comes back as the one to pay.
 	bool Before_Build(HouseClass const & house, TechnoTypeClass const & type, int & price);
+
+	// These ask the scripts if something may happen, and show the house's own player why not.
+	bool Before_Capture(TechnoClass const & target, FootClass const & source);
+	bool Before_Superweapon(SuperClass const & super, Cell const & cell);
+	bool Before_Crate(FootClass const & object, Cell const & cell);
 
 	void Damaged(TechnoClass const & target, TechnoClass const * source, int damage);
 	void Destroyed(TechnoClass const & object, TechnoClass const * source);
@@ -76,6 +82,12 @@ namespace ModScript
 	void Production_Cancelled(TechnoClass const & object);
 	void Superweapon_Fired(SuperClass const & super, Cell const & cell);
 	void Crate_Taken(FootClass const & object, char const * content, Cell const & cell);
+	void Promoted(TechnoClass const & object);
+	void Entered_Transport(FootClass const & object, TechnoClass const & transport);
+	void Left_Transport(FootClass const & object, TechnoClass const & transport);
+	void Sold(TechnoClass const & object, int price);
+	void Repaired(TechnoClass const & object);
+	void Alliance_Changed(HouseClass const & house, HouseClass const & other, bool isally);
 
 	// The local machine draws what Panel returns and sends each click as a SCRIPT_CLICK event,
 	// which calls Press on every machine.

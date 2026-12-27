@@ -86,11 +86,27 @@ button.off, button.off:hover, button.off:active
 	border-color: #3a4a50;
 }
 
-/* The answer that is on its way to the other machines. */
+/* The answer that is on its way to the other machines, or the button that waits for a target. */
 button.chosen, button.chosen:hover, button.chosen:active
 {
 	color: #000000;
 	background-color: #70ff00;
+}
+
+/* The player's hotkey for a button. */
+.key
+{
+	color: #4eb6dc;
+}
+
+button.off .key
+{
+	color: #6c7a6c;
+}
+
+button.chosen .key, button:active .key
+{
+	color: #000000;
 }
 
 #time

@@ -29,7 +29,7 @@ constexpr int STATE_CHECK_FRAMES = 64;
 constexpr std::size_t RECENT_CALLS = 256;
 constexpr int MAX_INLINE_DEPTH = 8;
 constexpr char SAVE_MAGIC[4] = {'O', 'T', 'S', 'L'};
-constexpr int SAVE_VERSION = 3;
+constexpr int SAVE_VERSION = 4;
 
 constexpr char const * EVENT_NAMES[] = {
 	"match_start",
@@ -49,6 +49,20 @@ constexpr char const * EVENT_NAMES[] = {
 	"production_cancelled",
 	"superweapon_fired",
 	"crate_taken",
+	"before_capture",
+	"before_superweapon",
+	"before_crate",
+	"area_entered",
+	"area_left",
+	"promoted",
+	"entered_transport",
+	"left_transport",
+	"sold",
+	"repaired",
+	"power_low",
+	"power_restored",
+	"alliance_made",
+	"alliance_broken",
 };
 static_assert(std::size(EVENT_NAMES) == std::size_t(EventKind::COUNT));
 
@@ -154,6 +168,9 @@ void Describe_Data(std::vector<std::string> & lines, std::string const & path, s
 
 int Destroyed_ID(EventType const & event)
 {
+	if (event.Kind != EventKind::DESTROYED && event.Kind != EventKind::SOLD) {
+		return(0);
+	}
 	for (auto const & [name, field] : event.Fields) {
 		if (std::int64_t const * const id = std::get_if<std::int64_t>(&field); id != nullptr && name == "object_id") {
 			return(int(*id));
@@ -171,7 +188,17 @@ char const * Event_Name(EventKind kind)
 
 bool Is_Decision(EventKind kind)
 {
-	return(kind == EventKind::BEFORE_DAMAGE || kind == EventKind::BEFORE_BUILD);
+	switch (kind) {
+		case EventKind::BEFORE_DAMAGE:
+		case EventKind::BEFORE_BUILD:
+		case EventKind::BEFORE_CAPTURE:
+		case EventKind::BEFORE_SUPERWEAPON:
+		case EventKind::BEFORE_CRATE:
+			return(true);
+
+		default:
+			return(false);
+	}
 }
 
 
@@ -516,16 +543,14 @@ void RuntimeClass::ImplClass::Remove_Data(TablePtr const & table)
 
 
 /// <summary>
-/// Removes the data of every object that is gone. An object with a destroyed event that still
-/// waits keeps its data until the handlers have seen it.
+/// Removes the data of every object that is gone. An object with a destroyed or sold event that
+/// still waits keeps its data until the handlers have seen it.
 /// </summary>
 void RuntimeClass::ImplClass::Remove_Dead_Data(void)
 {
 	std::set<std::int64_t> waiting;
 	for (EventType const & event : Events) {
-		if (event.Kind == EventKind::DESTROYED) {
-			waiting.insert(Destroyed_ID(event));
-		}
+		waiting.insert(Destroyed_ID(event));
 	}
 	for (ScriptType & script : Scripts) {
 		std::erase_if(script.ObjectData, [&](auto const & entry) {
@@ -558,7 +583,8 @@ void RuntimeClass::ImplClass::Move_Object_Data(int from, int to)
 
 
 /// <summary>
-/// Runs the timers that are due and then the queued events, in order. Events that the
+/// Looks for units that crossed an area's edge and for changes in power, and then runs the
+/// timers that are due and the queued events, in order. Events that the
 /// scripts cause wait for the next frame. When the frame's instruction limit is reached, the
 /// rest waits too, but at least one handler runs every frame so that the queue always moves.
 /// </summary>
@@ -571,6 +597,10 @@ void RuntimeClass::ImplClass::Run_Frame(void)
 
 	for (auto & [number, button] : Buttons) {
 		button.IsPressed = false;
+	}
+	if (StopReason.empty()) {
+		Update_Power();
+		Update_Areas();
 	}
 
 	std::int64_t const frame = Host.Frame();
@@ -635,6 +665,7 @@ DecisionType RuntimeClass::ImplClass::Decide(EventType const & event, int amount
 			continue;
 		}
 		ModifiersType changes;
+		changes.HasAmount = event.Kind == EventKind::BEFORE_DAMAGE || event.Kind == EventKind::BEFORE_BUILD;
 		ModifiersType * const outer = std::exchange(Modifiers, &changes);
 		bool const finished = Run_Handler(handler, &event, nullptr);
 		Modifiers = outer;
@@ -723,6 +754,7 @@ void RuntimeClass::ImplClass::Save(std::vector<std::uint8_t> & bytes) const
 	}
 
 	Save_Prompts(writer);
+	Save_Watches(writer);
 	writer.Integer(std::int64_t(CallHash));
 	writer.Text(StopReason);
 	bytes = std::move(writer.Bytes);
@@ -822,6 +854,8 @@ bool RuntimeClass::ImplClass::Restore(std::span<std::uint8_t const> bytes, std::
 
 	PromptsType prompts;
 	Load_Prompts(reader, prompts);
+	WatchesType watches;
+	Load_Watches(reader, watches);
 
 	std::uint64_t const callhash = std::uint64_t(reader.Integer());
 	std::string stopreason = reader.Text();
@@ -851,6 +885,8 @@ bool RuntimeClass::ImplClass::Restore(std::span<std::uint8_t const> bytes, std::
 	Questions = std::move(prompts.Questions);
 	Buttons = std::move(prompts.Buttons);
 	NextPrompt = prompts.Next;
+	Areas = std::move(watches.Areas);
+	LowPower = std::move(watches.LowPower);
 	CallHash = callhash;
 	StopReason = std::move(stopreason);
 	Calls.clear();
@@ -935,6 +971,15 @@ DecisionType RuntimeClass::Before_Build(int house, std::string const & type, int
 }
 
 
+/// <summary>
+/// Asks the handlers of a before_ event that has no number to change.
+/// </summary>
+DecisionType RuntimeClass::Decide(EventType const & event)
+{
+	return(Impl->Decide(event, 0));
+}
+
+
 void RuntimeClass::Run_Frame(void)
 {
 	Impl->Run_Frame();
@@ -1006,6 +1051,7 @@ std::vector<std::string> RuntimeClass::Describe_State(void) const
 		Describe_Data(lines, script.Name + " house ", script.HouseData);
 	}
 	Impl->Describe_Prompts(lines);
+	Impl->Describe_Watches(lines);
 	return(lines);
 }
 

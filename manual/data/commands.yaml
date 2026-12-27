@@ -1788,6 +1788,126 @@ registered_commands:
     source: code/init.cpp
     class: DecreaseGameSpeedCommandClass
     guard: null
+- id: ScriptButton_1
+  route_id: scriptbutton-1
+  kind: registered
+  title: Mod Button 1
+  description: Presses button 1 of the panel that a mod's scripts show.
+  category: Interface
+  audience: player
+  availability:
+    builds:
+    - release
+    - debug
+  _provenance:
+    source: code/init.cpp
+    class: ScriptButtonCommandClass
+    guard: null
+- id: ScriptButton_2
+  route_id: scriptbutton-2
+  kind: registered
+  title: Mod Button 2
+  description: Presses button 2 of the panel that a mod's scripts show.
+  category: Interface
+  audience: player
+  availability:
+    builds:
+    - release
+    - debug
+  _provenance:
+    source: code/init.cpp
+    class: ScriptButtonCommandClass
+    guard: null
+- id: ScriptButton_3
+  route_id: scriptbutton-3
+  kind: registered
+  title: Mod Button 3
+  description: Presses button 3 of the panel that a mod's scripts show.
+  category: Interface
+  audience: player
+  availability:
+    builds:
+    - release
+    - debug
+  _provenance:
+    source: code/init.cpp
+    class: ScriptButtonCommandClass
+    guard: null
+- id: ScriptButton_4
+  route_id: scriptbutton-4
+  kind: registered
+  title: Mod Button 4
+  description: Presses button 4 of the panel that a mod's scripts show.
+  category: Interface
+  audience: player
+  availability:
+    builds:
+    - release
+    - debug
+  _provenance:
+    source: code/init.cpp
+    class: ScriptButtonCommandClass
+    guard: null
+- id: ScriptButton_5
+  route_id: scriptbutton-5
+  kind: registered
+  title: Mod Button 5
+  description: Presses button 5 of the panel that a mod's scripts show.
+  category: Interface
+  audience: player
+  availability:
+    builds:
+    - release
+    - debug
+  _provenance:
+    source: code/init.cpp
+    class: ScriptButtonCommandClass
+    guard: null
+- id: ScriptButton_6
+  route_id: scriptbutton-6
+  kind: registered
+  title: Mod Button 6
+  description: Presses button 6 of the panel that a mod's scripts show.
+  category: Interface
+  audience: player
+  availability:
+    builds:
+    - release
+    - debug
+  _provenance:
+    source: code/init.cpp
+    class: ScriptButtonCommandClass
+    guard: null
+- id: ScriptButton_7
+  route_id: scriptbutton-7
+  kind: registered
+  title: Mod Button 7
+  description: Presses button 7 of the panel that a mod's scripts show.
+  category: Interface
+  audience: player
+  availability:
+    builds:
+    - release
+    - debug
+  _provenance:
+    source: code/init.cpp
+    class: ScriptButtonCommandClass
+    guard: null
+- id: ScriptButton_8
+  route_id: scriptbutton-8
+  kind: registered
+  title: Mod Button 8
+  description: Presses button 8 of the panel that a mod's scripts show.
+  category: Interface
+  audience: player
+  availability:
+    builds:
+    - release
+    - debug
+  _provenance:
+    source: code/init.cpp
+    class: ScriptButtonCommandClass
+    guard: null
 - id: ChatToAll
   route_id: chattoall
   kind: registered

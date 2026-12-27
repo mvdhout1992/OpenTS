@@ -61,6 +61,7 @@
 #include "suprtype.h"
 #include "surface.h"
 #include "tactical.h"
+#include "ui/screens/scriptpanel/uiscriptpanel.h"
 #include "vidscale.h"
 #include "waypoint.h"
 #include "windowevent.hh"
@@ -369,6 +370,10 @@ ActionType ScrollClass::What_Action(Cell const & cell, ObjectClass * object, boo
 		if (Map.PendingObject != NULL) {
 			action = ACTION_NONE;
 		}
+	}
+
+	if (UI_Script_Panel_Targeting()) {
+		action = ACTION_ION_CANNON;
 	}
 
 	return(action);

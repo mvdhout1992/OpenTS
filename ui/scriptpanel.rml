@@ -20,7 +20,7 @@
 			<div id="time" data-if="timed"><div id="left" data-style-width="timewidth"></div></div>
 		</div>
 		<div id="buttons" class="box" data-if="buttons.size > 0">
-			<button data-for="row : buttons" data-class-off="!row.enabled" data-attr-tip="row.tip" data-event-click="queue('press', row.number)">{{row.text}}</button>
+			<button data-for="row : buttons" data-class-off="!row.enabled" data-class-chosen="row.targeting" data-attr-tip="row.tip" data-event-click="queue('press', row.number)">{{row.text}}<span class="key" data-if="row.key != ''"> {{row.key}}</span></button>
 		</div>
 	</div>
 	<div id="tip"></div>

@@ -3510,6 +3510,9 @@ bool CellClass::Goodie_Check(FootClass * object)
 		if (Session.Type != GAME_NORMAL && object->House->Class->IsMultiplayPassive) {
 			return(true);
 		}
+		if (!ModScript::Before_Crate(*object, CellID)) {
+			return(true);
+		}
 
 		if (OverlayTypes[Overlay]->IsCrateTrigger) {
 			if (object->Tag != NULL) {

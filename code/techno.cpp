@@ -9530,6 +9530,9 @@ void TechnoClass::On_Promoted(bool silent)
 	
 	if (new_rank == RANK_ROOKIE) return;
 	if (!silent) return;
+	if (new_rank == RANK_VETERAN || new_rank == RANK_ELITE) {
+		ModScript::Promoted(*this);
+	}
 	if (!House->Is_Player_Control()) return;
 
 	auto sound = new_rank == RANK_ELITE ? Rule->UpgradeEliteSound : Rule->UpgradeVeteranSound;

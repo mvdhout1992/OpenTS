@@ -62,11 +62,16 @@ namespace Script
 			// The runtime sorts the result, so it may come in any order.
 			virtual std::vector<int> Objects_Near(CellType cell, int radius) const = 0;
 
+			// Every unit on the ground of the map, without aircraft in flight and passengers.
+			struct UnitType {int ID = 0; int House = 0; CellType Cell;};
+			virtual std::vector<UnitType> Units(void) const = 0;
+
 			virtual std::vector<int> Houses(void) const = 0;
 			virtual int House_Credits(int id) const = 0;
 			virtual void Add_House_Credits(int id, int amount) = 0;
 			virtual bool Is_House_Human(int id) const = 0;
 			virtual bool Is_House_Defeated(int id) const = 0;
+			virtual bool Is_House_Low_Power(int id) const = 0;
 
 			// Every machine makes this call, and only the house's own player sees the text.
 			virtual void Message_House(int id, std::string const & text) = 0;

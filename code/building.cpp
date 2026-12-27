@@ -4169,6 +4169,7 @@ void BuildingClass::Sell_Back()
 		}
 	} else {
 		if (Class->IsFirestormWall) {
+			ModScript::Sold(*this, 0);
 			Limbo();
 			Delete_Me();
 		}
@@ -5458,7 +5459,9 @@ int BuildingClass::Do_MISSION_DECONSTRUCTION(void)
 					/*
 					**	The player gets part of the money back for the sell.
 					*/
-					House->Refund_Money(Refund_Amount(), INCOME_SOLD_BUILDING);
+					int const price = Refund_Amount();
+					House->Refund_Money(price, INCOME_SOLD_BUILDING);
+					ModScript::Sold(*this, price);
 					//House->Stole(-Refund_Amount());
 					Limbo();
 
@@ -5810,6 +5813,9 @@ int BuildingClass::Do_MISSION_REPAIR(void)
 							return(1);
 						}
 						if (IsOwnedByPlayer) Speak(VOX_UNIT_REPAIRED);
+						if (Cargo.Attached_Object() != NULL) {
+							ModScript::Repaired(*Cargo.Attached_Object());
+						}
 					}
 					Exit_Object(Cargo.Detach_Object());
 					Assign_Mission(MISSION_GUARD);
@@ -6025,6 +6031,9 @@ int BuildingClass::Do_MISSION_REPAIR(void)
 						default:
 							{
 								if (IsOwnedByPlayer) Speak(VOX_UNIT_REPAIRED);
+								if (Contact_With_Whom() != NULL) {
+									ModScript::Repaired(*Contact_With_Whom());
+								}
 								End_Anim(BANIM_PRODUCTION);
 								End_Anim(BANIM_SPECIAL_TWO);
 								Begin_Anim(BANIM_SPECIAL_THREE, false);
@@ -7661,6 +7670,7 @@ void BuildingClass::Repair_AI(void)
 			if (Strength >= Class->MaxStrength) {
 				Strength = Class->MaxStrength;
 				IsRepairing = false;
+				ModScript::Repaired(*this);
 			}
 
 			Set_Anim_Damage_State(HealthRatio <= Rule->ConditionYellow);

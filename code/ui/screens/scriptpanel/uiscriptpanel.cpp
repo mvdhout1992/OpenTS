@@ -107,6 +107,8 @@ class UIScriptPanelViewClass : public UIRmlViewClass
 			button.RegisterMember("text", &UIScriptPanelButton::Text);
 			button.RegisterMember("tip", &UIScriptPanelButton::Tip);
 			button.RegisterMember("enabled", &UIScriptPanelButton::Enabled);
+			button.RegisterMember("key", &UIScriptPanelButton::Key);
+			button.RegisterMember("targeting", &UIScriptPanelButton::Targeting);
 
 			UIScriptPanelState & state = Data.State;
 			return(model.RegisterArray<std::vector<UIScriptPanelAnswer>>()

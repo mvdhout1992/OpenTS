@@ -1091,6 +1091,8 @@ BEGIN
     TXT_INCREASE_GAME_SPEED_DESC "Increase game speed by one step."
     TXT_DECREASE_GAME_SPEED	"Decrease Game Speed"
     TXT_DECREASE_GAME_SPEED_DESC "Decrease game speed by one step."
+    TXT_SCRIPT_BUTTON       "Mod Button %d"
+    TXT_SCRIPT_BUTTON_DESC  "Presses button %d of the panel that a mod's scripts show."
 END
 
 #endif    // English (U.S.) resources

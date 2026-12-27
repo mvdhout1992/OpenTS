@@ -73,6 +73,7 @@ class SuperClass : public AbstractClass
 		void Impatient_Click(void) const;
 		int Anim_Stage(void) const;
 		bool Discharged(bool player, Cell const & cell);
+		bool Is_Refused(Cell const & cell) const;
 		bool Is_In_Range(Cell const & cell) const;
 		bool Can_Place(void) const;
 		bool Is_Charging(void) const;

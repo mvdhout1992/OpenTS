@@ -1556,6 +1556,7 @@ ResultType UnitClass::Take_Damage(int & damage, int distance, WarheadTypeClass c
 				bool can_enter = (move == MOVE_OK || move == MOVE_MOVING_BLOCK);
 
 				if (!forced && !IsToExplode && can_enter && object->Unlimbo(coord, PrimaryFacing.Current().As_Dir256())) {
+					ModScript::Left_Transport(*object, *this);
 					object->Scatter(COORD_NONE, true);
 					if (!House->Is_Human_Player()) {
 						if (Team != NULL) {
@@ -2270,6 +2271,7 @@ void UnitClass::Per_Cell_Process(PCPType why)
 				IsOnBridge = false;
 				Limbo();
 				techno->Cargo.Attach(this);
+				ModScript::Entered_Transport(*this, *techno);
 				Sound_Effect(ttype->EnterTransportSound, techno->PositionCoord);
 				Hidden();
 			} else {
@@ -3288,6 +3290,7 @@ int UnitClass::Do_MISSION_UNLOAD(void)
 
 						if (placed) {
 							Sound_Effect(Class->LeaveTransportSound, PositionCoord);
+							ModScript::Left_Transport(*passenger, *this);
 							passenger->Assign_Mission(MISSION_MOVE);
 							passenger->Assign_Destination(&Map[destcell]);
 							if (Team != NULL) {
@@ -5261,7 +5264,8 @@ void UnitClass::Overrun_Square(Cell const & cell, bool threaten)
 					**	If we're running over infantry, let's see if the infantry we're
 					**	squashing is a thief trying to capture us.  If so, let him succeed.
 					*/
-					if (object->RTTI == RTTI_INFANTRY && ((InfantryClass *)object)->Class->IsVehicleThief && ((InfantryClass *)object)->NavCom == this && !Class->IsTrain) {
+					if (object->RTTI == RTTI_INFANTRY && ((InfantryClass *)object)->Class->IsVehicleThief && ((InfantryClass *)object)->NavCom == this && !Class->IsTrain
+						&& ModScript::Before_Capture(*this, *(InfantryClass *)object)) {
 						ObjectClass * next = object->Next;
 						IsOwnedByPlayer = ((InfantryClass *)object)->IsOwnedByPlayer;
 						Detach_All(false);

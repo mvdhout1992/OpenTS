@@ -154,6 +154,9 @@ int Super_Fire(lua_State * lua)
 	if (!super->Is_Present() || !super->Is_Ready() || !super->Is_In_Range(cell) || (super->Is_One_Time() && !Has_Missile(*super))) {
 		return(Push_Result(lua, false));
 	}
+	if (super->Is_Refused(cell)) {
+		return(Push_Result(lua, false));
+	}
 	super->Discharged(super->House == PlayerPtr, cell);
 	return(Push_Result(lua, true));
 }

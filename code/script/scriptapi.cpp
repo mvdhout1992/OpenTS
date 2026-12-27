@@ -579,9 +579,19 @@ ImplType::ModifiersType & Check_Modifiers(lua_State * lua)
 }
 
 
-int Decision_Add(lua_State * lua)
+ImplType::ModifiersType & Check_Amount(lua_State * lua)
 {
 	ImplType::ModifiersType & changes = Check_Modifiers(lua);
+	if (!changes.HasAmount) {
+		luaL_error(lua, "this event has no number to change; use e:cancel");
+	}
+	return(changes);
+}
+
+
+int Decision_Add(lua_State * lua)
+{
+	ImplType::ModifiersType & changes = Check_Amount(lua);
 	lua_Integer const amount = std::clamp(luaL_checkinteger(lua, 2), -MODIFIER_LIMIT, MODIFIER_LIMIT);
 	changes.Add = std::clamp<std::int64_t>(changes.Add + amount, -MODIFIER_LIMIT, MODIFIER_LIMIT);
 	return(0);
@@ -590,7 +600,7 @@ int Decision_Add(lua_State * lua)
 
 int Decision_Percent(lua_State * lua)
 {
-	ImplType::ModifiersType & changes = Check_Modifiers(lua);
+	ImplType::ModifiersType & changes = Check_Amount(lua);
 	lua_Integer const amount = std::clamp(luaL_checkinteger(lua, 2), -MODIFIER_LIMIT, MODIFIER_LIMIT);
 	changes.Percent = std::clamp<std::int64_t>(changes.Percent + amount, -MODIFIER_LIMIT, MODIFIER_LIMIT);
 	return(0);
@@ -1212,7 +1222,7 @@ void Push_Event(lua_State * lua, EventType const & event)
 	}
 
 	// The object is gone, so its handle can no longer reach the data.
-	if (event.Kind == EventKind::DESTROYED) {
+	if (event.Kind == EventKind::DESTROYED || event.Kind == EventKind::SOLD) {
 		ImplType::DataType const & data = Current_Script(lua).ObjectData;
 		auto const entry = data.find(Destroyed_ID(event));
 		if (entry != data.end()) {
@@ -1269,6 +1279,7 @@ void Add_Api(lua_State * lua, int script)
 	luaL_newlib(lua, GAME_FUNCTIONS);
 	lua_setfield(lua, -2, "game");
 	luaL_newlib(lua, WORLD_FUNCTIONS);
+	Add_Area_Functions(lua);
 	lua_setfield(lua, -2, "world");
 	Push_State(lua, ImplType::From(lua).Scripts[script].State);
 	lua_setfield(lua, -2, "state");

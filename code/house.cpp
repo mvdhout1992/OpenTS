@@ -2169,6 +2169,9 @@ void HouseClass::Make_Ally(HouseClass * house)
 {
 	if (Is_Allowed_To_Ally(house)) {
 
+		if (!ScenarioInit && !Is_Ally(house)) {
+			ModScript::Alliance_Changed(*this, *house, true);
+		}
 		Allies.Set(house);
 
 		Recalc_Threat_Regions();
@@ -2280,6 +2283,9 @@ void HouseClass::Make_Enemy(HouseClass * house)
 		if (house != NULL && Is_Ally(house)) {
 			Allies.Clear(house);
 			End_Control_Grants(house);
+			if (!ScenarioInit) {
+				ModScript::Alliance_Changed(*this, *house, false);
+			}
 
 			if (ScenarioInit) {
 				Control.Allies.Clear(house);
@@ -2726,6 +2732,9 @@ void HouseClass::Special_Weapon_AI(SuperWeaponType id)
  *=============================================================================================*/
 bool HouseClass::Place_Special_Blast(SuperWeaponType id, Cell const & cell)
 {
+	if (SuperWeapon[id]->Is_Refused(cell)) {
+		return(false);
+	}
 	SuperWeapon[id]->Discharged(this == PlayerPtr, cell);
 
 	return(true);

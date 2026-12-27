@@ -633,6 +633,20 @@ bool SuperClass::Can_Place(void) const
 
 
 /// <summary>
+/// Whether a script refuses to let the house use this weapon now. Scripts are not asked when
+/// using it would do nothing or would switch the firestorm defense off.
+/// </summary>
+bool SuperClass::Is_Refused(Cell const & cell) const
+{
+	bool isused = Control.Is_Active() && IsPresent && IsReady;
+	if (Class->UseChargeDrain) {
+		isused = House->Is_Human_Player() ? ChargeDrainState == READY : !House->FirestormDefenseActivated;
+	}
+	return(isused && !ModScript::Before_Superweapon(*this, cell));
+}
+
+
+/// <summary>
 /// Unleashes the super weapon upon the cell specified.
 /// This routine is called once the target has been chosen, either by the player
 /// clicking on the map or by the computer deciding where to strike. Each kind of super

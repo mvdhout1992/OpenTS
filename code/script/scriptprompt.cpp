@@ -206,6 +206,8 @@ struct ButtonOptionsType
 	bool HasTip = false;
 	bool HasEnabled = false;
 	bool IsEnabled = true;
+	bool HasTargetOption = false;
+	bool HasTarget = false;
 };
 
 
@@ -223,7 +225,12 @@ ButtonOptionsType Read_Button(lua_State * lua)
 		options.IsEnabled = lua_toboolean(lua, -1) != 0;
 	}
 	if (lua_getfield(lua, 3, "target") != LUA_TNIL) {
-		luaL_error(lua, "a button can't ask for a target yet");
+		bool const isoff = lua_isboolean(lua, -1) && lua_toboolean(lua, -1) == 0;
+		if (!isoff && (lua_type(lua, -1) != LUA_TSTRING || std::string(lua_tostring(lua, -1)) != "cell")) {
+			luaL_error(lua, "target must be \"cell\" or false");
+		}
+		options.HasTargetOption = true;
+		options.HasTarget = !isoff;
 	}
 	lua_pop(lua, 2);
 	return(options);
@@ -240,6 +247,9 @@ void Apply_Button(ImplType::ButtonType & button, ButtonOptionsType const & optio
 	}
 	if (options.HasEnabled) {
 		button.IsEnabled = options.IsEnabled;
+	}
+	if (options.HasTargetOption) {
+		button.HasTarget = options.HasTarget;
 	}
 }
 
@@ -322,6 +332,12 @@ std::string Load_Text(ReaderClass & reader, int limit)
 }
 
 
+int Pack_Cell(CellType cell)
+{
+	return((cell.Y << 16) | (cell.X & 0xFFFF));
+}
+
+
 void Add_Prompts(lua_State * lua)
 {
 	Add_Methods(lua, HOUSE_TYPE, HOUSE_METHODS);
@@ -384,7 +400,8 @@ void RuntimeClass::ImplClass::Update_Prompts(void)
 /// <summary>
 /// Handles a click that arrived from a player's machine, which may be late or forged.
 /// </summary>
-/// <param name="answer">The chosen answer of a question, and ignored for a button.</param>
+/// <param name="answer">The chosen answer of a question, the packed cell for a button with a
+/// target, and ignored for another button.</param>
 /// <returns>bool; Did the click still count?</returns>
 bool RuntimeClass::ImplClass::Press(int house, int number, int answer)
 {
@@ -406,14 +423,21 @@ bool RuntimeClass::ImplClass::Press(int house, int number, int answer)
 		return(false);
 	}
 	ButtonType & button = entry->second;
+	if (button.HasTarget && answer < 0) {
+		return(false);
+	}
+	CellType const cell = {answer & 0xFFFF, answer >> 16};
 	button.IsPressed = true;
-	Add_Call(button.Script, 0, "button " + std::to_string(house) + " " + button.ID);
+	Add_Call(button.Script, 0, "button " + std::to_string(house) + " " + button.ID + (button.HasTarget ? " " + Cell_Text(cell) : ""));
 
 	EventType event;
 	event.Kind = EventKind::BUTTON;
 	event.Script = button.Script;
 	event.Fields.emplace_back("house", HouseType{house});
 	event.Fields.emplace_back("button", button.ID);
+	if (button.HasTarget) {
+		event.Fields.emplace_back("cell", cell);
+	}
 	Queue_Event(std::move(event));
 	return(true);
 }
@@ -443,7 +467,7 @@ PanelType RuntimeClass::ImplClass::Panel(int house) const
 	}
 	for (auto const & [number, button] : Buttons) {
 		if (button.House == house) {
-			panel.Buttons.push_back({number, button.Text, button.Tip, button.IsEnabled});
+			panel.Buttons.push_back({number, button.Text, button.Tip, button.IsEnabled, button.HasTarget});
 		}
 	}
 	return(panel);
@@ -479,6 +503,7 @@ void RuntimeClass::ImplClass::Save_Prompts(WriterClass & writer) const
 		writer.Text(button.Tip);
 		writer.Byte(button.IsEnabled ? 1 : 0);
 		writer.Byte(button.IsPressed ? 1 : 0);
+		writer.Byte(button.HasTarget ? 1 : 0);
 	}
 }
 
@@ -521,6 +546,7 @@ void RuntimeClass::ImplClass::Load_Prompts(ReaderClass & reader, PromptsType & p
 		button.Tip = Load_Text(reader, MAX_TEXT);
 		button.IsEnabled = reader.Byte() != 0;
 		button.IsPressed = reader.Byte() != 0;
+		button.HasTarget = reader.Byte() != 0;
 		prompts.Buttons.emplace(number, std::move(button));
 	}
 }

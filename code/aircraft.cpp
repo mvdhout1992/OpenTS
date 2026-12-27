@@ -116,6 +116,7 @@
 #include "inline.h"
 #include "ion.h"
 #include "map.h"
+#include "modscript.h"
 #include "mono.h"
 #include "partsys.h"
 #include "queue.h"
@@ -806,6 +807,7 @@ int AircraftClass::Do_MISSION_UNLOAD(void)
 						if (Exit_Object(unit)) {
 							unit->IsInTransport = false;
 							Sound_Effect(Class->LeaveTransportSound, PositionCoord);
+							ModScript::Left_Transport(*unit, *this);
 						} else {
 							Cargo.Attach(unit);
 						}
@@ -1011,6 +1013,7 @@ int AircraftClass::Paradrop_Cargo(void)
 			**	Play a sound effect of the parachute opening.
 			*/
 			Sound_Effect(Rule->ChuteSound, PositionCoord);
+			ModScript::Left_Transport(*passenger, *this);
 
 			if (Team != NULL) {
 				Team->Remove(passenger);
@@ -1368,6 +1371,7 @@ void AircraftClass::Drop_Off_Cargo(void)
 		Cargo.Attach(unit);
 	} else {
 		unit->IsInTransport = false;
+		ModScript::Left_Transport(*unit, *this);
 		unit->Look();
 		Cell nearby = Nearby_Location();
 		if (Contact_With_Whom() == unit) {
@@ -1528,6 +1532,7 @@ int AircraftClass::Do_MISSION_MOVE_Carryall(void)
 						unit->IsOnBridge = false;
 						unit->IsInTransport = true;
 						Cargo.Attach(unit);
+						ModScript::Entered_Transport(*unit, *this);
 					} else {
 						Status = VALIDATE_LZ;
 					}
@@ -2943,6 +2948,7 @@ int AircraftClass::Do_MISSION_ENTER(void)
 					case RADIO_ATTACH:
 						Limbo();
 						Contact_With_Whom()->Cargo.Attach(this);
+						ModScript::Entered_Transport(*this, *Contact_With_Whom());
 						break;
 
 					default:

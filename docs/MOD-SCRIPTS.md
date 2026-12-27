@@ -97,13 +97,23 @@ A house keeps its data for the whole match.
 | `house_defeated` | A house is defeated | `house` |
 | `trigger` | A map trigger runs its actions | `name`, `code`, `house`, `object`, `cell` |
 | `answer` | A question from this script is answered | `house`, `question`, `answer`, `by` |
-| `button` | A player presses a button from this script | `house`, `button` |
+| `button` | A player presses a button from this script | `house`, `button`, `cell` |
 | `before_build` | Before a house starts or queues a production | `house`, `type`, `price` |
 | `production_started` | A factory starts on an object | `house`, `type`, `price` |
 | `production_finished` | An object is complete, before it leaves the factory or is placed | `house`, `type`, `price` |
 | `production_cancelled` | An object in a factory is given up and its money returned | `house`, `type`, `price` |
 | `superweapon_fired` | A house uses a superweapon | `house`, `name`, `cell` |
 | `crate_taken` | A unit picks up a crate | `house`, `object`, `cell`, `content` |
+| `before_capture` | Before infantry captures a building or a vehicle | `object`, `house`, `by` |
+| `before_superweapon` | Before a house uses a superweapon | `house`, `name`, `cell` |
+| `before_crate` | Before a unit picks up a crate | `house`, `object`, `cell` |
+| `area_entered`, `area_left` | A unit enters or leaves an area of this script; see [Areas](#areas) | `area`, `object`, `house` |
+| `promoted` | An object becomes veteran or elite during the match | `object`, `house`, `rank` |
+| `entered_transport`, `left_transport` | A unit gets into or out of a transport | `object`, `transport`, `house` |
+| `sold` | A building or vehicle is sold | `object_id`, `type`, `house`, `cell`, `price`, `data` |
+| `repaired` | Repairs bring an object back to full strength | `object`, `house` |
+| `power_low`, `power_restored` | A house needs more power than it makes, or has enough again | `house` |
+| `alliance_made`, `alliance_broken` | A house allies with another, or ends the alliance | `house`, `other` |
 
 `source` and `killer_house` are `nil` when nothing in particular caused the event. Selling or
 capturing an object is not a `destroyed` event. An object that was in the map file when the
@@ -132,8 +142,16 @@ In a `crate_taken` event, `content` is the crate's name in the `[Powerups]` sect
 `"Money"` or `"Veteran"`. A `"Unit"` crate pays money when its unit cannot appear. The object can
 be dead when the handler runs, because some crates explode.
 
-Every event except `before_damage` and `before_build` is handled after the frame's game logic. An event that a
-script causes is handled in the next frame.
+`rank` is `"veteran"` or `"elite"`. A unit that arrives with a rank, such as a reinforcement, has
+no `promoted` event. A carryall counts as a transport for the vehicle it lifts. A passenger that
+dies inside its transport has no `left_transport` event. `price` in a `sold` event is the money
+that the house got back; selling a wall or a building's upgrade has no event.
+
+When one house allies with another, only that side has made the alliance, so `alliance_made` comes
+once for each side. `alliance_broken` comes once and ends it for both.
+
+Every event except those that start with `before_` is handled after the frame's game logic. An event
+that a script causes is handled in the next frame.
 
 `on(event, handler, { priority = 1 })` returns a subscription with `:off()` and `:resume()`.
 Handlers with a higher priority run first. Equal priorities run in the order of `SCRIPTS.INI`,
@@ -178,6 +196,45 @@ end)
   and does not go on to the next one, so do not refuse buildings to a computer house for long.
 
 `economy.lua` is a complete example with these prices, crates and superweapons.
+
+### Refusing captures, superweapons and crates
+
+A handler of `before_capture`, `before_superweapon` or `before_crate` can only call
+`e:cancel(reason)`. The house's own player sees the reason.
+
+- A refused capture leaves the infantry unharmed beside the target, without orders. `by` is that
+  soldier and `house` is its house. A hijacker that stands in the way of the vehicle it hunts is
+  run over instead. Captures by map triggers and `:set_owner()` do not ask.
+- A refused superweapon stays ready. Switching the firestorm defense off does not ask.
+- A refused crate stays on the map, and the unit walks over it.
+
+```lua
+on("before_superweapon", function(e)
+  if game.frame() < 9000 then
+    e:cancel("No superweapons in the first ten minutes")
+  end
+end)
+```
+
+### Areas
+
+| Function | Result |
+| --- | --- |
+| `world.add_area(name, { cell = c, radius = r })` | A circle of cells; without `radius`, one cell |
+| `world.add_area(name, { from = a, to = b })` | A rectangle between two cells |
+| `world.area_units(name)` | The units inside, ordered by ID, or `nil` without such an area |
+| `world.remove_area(name)` | `true` when there was such an area; no `area_left` events follow |
+
+`add_area` returns `false` when the script already has 64 areas. Adding an area with a name that
+exists moves it, and only units for which that makes a difference have events.
+
+The game checks areas every 4 frames, so a fast unit can cross the corner of an area without an
+event. Vehicles, infantry and landed aircraft count. Passengers, aircraft in flight and buildings do
+not. A unit that dies, boards a transport or takes off leaves the area, so `e.object` can be dead in
+`area_left`. When a unit in the area changes owner, it leaves for the old house and enters for the
+new one, and `house` says which.
+
+`outpost.lua` is a complete example with an area, a button with a target and a refused capture.
 
 ### Functions
 
@@ -258,7 +315,16 @@ A question has these options:
 | `frames` | How long the question stays open; without it, until it is answered |
 
 A button has `text`, up to 64 bytes, and optionally `tip`, the text that appears when the pointer
-rests on it, and `enabled`, which is `true` or `false`.
+rests on it, `enabled`, which is `true` or `false`, and `target`.
+
+With `target = "cell"`, a press does not reach the script yet. The player first clicks a cell on the
+map, and the `button` event then has it as `cell`. A right click or a second press on the button
+stops that. The player can choose a cell under the shroud, so check `cell:is_shrouded(house)` when
+that matters. `target = false` makes it an ordinary button again.
+
+Players can bind keys to the buttons in the keyboard options, as Mod Button 1 to 8 from the top of
+the panel down. No key is bound at first, because a script cannot know which keys a player uses. The
+panel shows the key beside the button's text.
 
 `by` in the `answer` event says who decided:
 
@@ -549,7 +615,7 @@ object's `.id` as the key.
 | Limit | Value | At the limit |
 | --- | --- | --- |
 | Instructions in one handler | 100,000 | The handler fails |
-| Instructions in one frame | 1,000,000 | The remaining handlers run in the next frame; `before_damage` and `before_build` handlers are skipped |
+| Instructions in one frame | 1,000,000 | The remaining handlers run in the next frame; handlers of `before_` events are skipped |
 | Errors in one handler | 5 | The handler is switched off |
 | Values in `state` and `data`, all scripts | 65,536 | The handler fails |
 | Waiting timers | 4,096 | The handler fails |
@@ -558,7 +624,7 @@ object's `.id` as the key.
 | Memory, all scripts | 64 MB | All scripts stop |
 
 A handler that fails keeps the changes it already made to the game and to `state`. A failed
-`before_damage` or `before_build` handler changes nothing. The debug log has the error with its file,
+handler of a `before_` event changes nothing. The debug log has the error with its file,
 line and frame.
 
 When all scripts stop, the match continues without them and shows a message. If that happens on

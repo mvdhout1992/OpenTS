@@ -17,6 +17,7 @@
 #include <string>
 #include <vector>
 
+class Cell;
 class UIViewClass;
 
 
@@ -36,6 +37,12 @@ struct UIScriptPanelButton
 	std::string Text;
 	std::string Tip;
 	bool Enabled = false;
+
+	// The name of the player's hotkey, or empty.
+	std::string Key;
+
+	// Set while the player chooses this button's target on the map.
+	bool Targeting = false;
 
 	bool operator==(UIScriptPanelButton const &) const = default;
 };
@@ -89,3 +96,11 @@ std::unique_ptr<UIViewClass> UI_Script_Panel_View(UIScriptPanelPresenterClass & 
 // Engine side, in uiscriptpaneldlg.cpp.
 void UI_Script_Panel_Update(void);
 void UI_Script_Panel_Close(void);
+
+// Presses the player's button in this place, counted from 1, as a click on it does.
+void UI_Script_Panel_Press(int place);
+
+// While a button waits for its target, the next click on the map goes to Choose_Target.
+bool UI_Script_Panel_Targeting(void);
+void UI_Script_Panel_Choose_Target(Cell const & cell);
+void UI_Script_Panel_Cancel_Target(void);

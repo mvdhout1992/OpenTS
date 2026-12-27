@@ -21,6 +21,7 @@
 #include "globals.h"
 #include "house.h"
 #include "mission.h"
+#include "modscript.h"
 #include "mouse.h"
 #include "team.h"
 #include "techno.h"
@@ -460,6 +461,7 @@ int Unit_Load(lua_State * lua)
 		return(Push_Result(lua, false));
 	}
 	transport->Cargo.Attach(passenger);
+	ModScript::Entered_Transport(*passenger, *transport);
 	passenger->Hidden();
 	return(Push_Result(lua, true));
 }

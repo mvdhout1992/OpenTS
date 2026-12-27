@@ -256,6 +256,50 @@ test("superweapon event", function()
   return state.fired == "IonCannonSpecial"
 end)
 
+for _, name in ipairs { "area_entered", "area_left", "promoted", "entered_transport", "left_transport",
+  "alliance_made", "alliance_broken" } do
+  on(name, function(e) state["saw_" .. name] = true end)
+end
+
+on("before_superweapon", function(e)
+  if state.no_weapons then e:cancel("API test: refused") end
+end)
+
+test("cause events", function()
+  local spot = away(5)
+  world.add_area("api test", { cell = spot, radius = 2 })
+  local unit = spawn("E1", me(), spot)
+  local carrier = spawn("APC", me(), spot)
+  unit:set_rank("veteran")
+  state.allied = not me():is_ally(foe()) and me():make_ally(foe())
+  state.no_weapons = true
+  local weapon = me():superweapon("IonCannonSpecial")
+  weapon:grant(true)
+  weapon:charge()
+  local fired = weapon:fire(away(14))
+  state.no_weapons = nil
+  state.walker, state.carrier = unit.id, carrier.id
+  return all { order = { "refused weapon", "still ready" }, ["refused weapon"] = fired == false, ["still ready"] = weapon:is_ready() }
+end)
+
+test("see events", function()
+  local inside = #world.area_units("api test")
+  local loaded = game.object(state.carrier):load(game.object(state.walker))
+  me():make_enemy(foe())
+  return all { order = { "area_entered", "inside", "promoted", "alliance_made", "loaded" }, area_entered = state.saw_area_entered,
+    inside = inside == 2, promoted = state.saw_promoted, alliance_made = state.saw_alliance_made or not state.allied, loaded = loaded }
+end)
+
+test("see more events", function()
+  game.object(state.carrier):unload()
+  return all { order = { "area_left", "entered_transport", "alliance_broken", "removed" }, area_left = state.saw_area_left,
+    entered_transport = state.saw_entered_transport, alliance_broken = state.saw_alliance_broken or not state.allied, removed = world.remove_area("api test") }
+end)
+
+test("passenger left", function()
+  return state.saw_left_transport == true
+end)
+
 test("defeat", function()
   return foe():defeat()
 end)

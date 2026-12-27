@@ -118,7 +118,7 @@ Text wraps at the box's `max-width`, which `gametip.rcss` sets to `360dp`, or at
 
 `scriptpanel.rml` draws the panel at the left edge of the battlefield with the question and buttons that a mod's Lua scripts give the player, and `scriptpanel.rcss` styles it. The panel is on screen only while there is something to click. Clicks beside its boxes go to the map, and it takes no keys.
 
-The boxes are the elements with `class="box"`: `question` holds the text, the answers and the bar with the time left, and `buttons` holds the buttons. A button that cannot be clicked has the class `off`, and an answer that was just clicked has the class `chosen`. A box with more than fits on the screen scrolls.
+The boxes are the elements with `class="box"`: `question` holds the text, the answers and the bar with the time left, and `buttons` holds the buttons. A button that cannot be clicked has the class `off`. An answer that was just clicked has the class `chosen`, and so has a button while the player picks its target on the map. The element with `class="key"` holds the hotkey of a button. A box with more than fits on the screen scrolls.
 
 ## Side style sheets
 

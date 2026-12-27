@@ -98,11 +98,13 @@ class GameHostClass : public Script::HostClass
 		int Spawn(std::string const & type, int house, Script::CellType cell) override;
 		std::vector<int> Objects_Near(Script::CellType cell, int radius) const override;
 
+		std::vector<UnitType> Units(void) const override;
 		std::vector<int> Houses(void) const override;
 		int House_Credits(int id) const override;
 		void Add_House_Credits(int id, int amount) override;
 		bool Is_House_Human(int id) const override;
 		bool Is_House_Defeated(int id) const override;
+		bool Is_House_Low_Power(int id) const override;
 		void Message_House(int id, std::string const & text) override;
 
 		void Add_Types(lua_State * lua) override;
@@ -231,10 +233,33 @@ std::vector<int> GameHostClass::Objects_Near(Script::CellType cell, int radius) 
 	std::vector<int> found;
 	if (Is_On_Map(cell)) {
 		Add_Near(found, Infantry, cell, radius);
-		Add_Near(found, Units, cell, radius);
+		Add_Near(found, ::Units, cell, radius);
 		Add_Near(found, Aircraft, cell, radius);
 		Add_Near(found, Buildings, cell, radius);
 	}
+	return(found);
+}
+
+
+template<class T>
+void Add_Units(std::vector<Script::HostClass::UnitType> & found, DynamicVectorClass<T *> const & objects)
+{
+	for (int index = 0; index < objects.Count(); index++) {
+		T const * const object = objects[index];
+		if (object != nullptr && object->IsActive && !object->IsInLimbo && object->Strength > 0
+				&& (object->RTTI != RTTI_AIRCRAFT || object->In_Which_Layer() == LAYER_GROUND)) {
+			found.push_back({object->Fetch_ID(), object->House->HeapID, To_Cell(object->Get_Coord().As_Cell())});
+		}
+	}
+}
+
+
+std::vector<Script::HostClass::UnitType> GameHostClass::Units(void) const
+{
+	std::vector<UnitType> found;
+	Add_Units(found, Infantry);
+	Add_Units(found, ::Units);
+	Add_Units(found, Aircraft);
 	return(found);
 }
 
@@ -285,6 +310,13 @@ bool GameHostClass::Is_House_Defeated(int id) const
 {
 	HouseClass const * const house = Find_House(id);
 	return(house == nullptr || house->IsDefeated);
+}
+
+
+bool GameHostClass::Is_House_Low_Power(int id) const
+{
+	HouseClass const * const house = Find_House(id);
+	return(house != nullptr && house->Power_Fraction() < 1);
 }
 
 
@@ -623,6 +655,29 @@ int Before_Damage(TechnoClass const & target, TechnoClass const * source, int da
 }
 
 
+// Shows the reason for a refusal to the house's own player.
+static bool Is_Allowed(Script::DecisionType const & decision, HouseClass const & house)
+{
+	if (decision.IsCanceled && !decision.Reason.empty() && &house == PlayerPtr) {
+		Show_Message(decision.Reason);
+	}
+	return(!decision.IsCanceled);
+}
+
+
+// The target is not on the map for a weapon without one.
+static Script::EventType Superweapon_Event(Script::EventKind kind, SuperClass const & super, Cell const & cell)
+{
+	Script::EventType event = Make_Event(kind);
+	event.Fields.emplace_back("house", Script::HouseType{super.House->HeapID});
+	event.Fields.emplace_back("name", std::string(super.Class->Name()));
+	if (Is_On_Map(To_Cell(cell))) {
+		event.Fields.emplace_back("cell", To_Cell(cell));
+	}
+	return(event);
+}
+
+
 bool Before_Build(HouseClass const & house, TechnoTypeClass const & type, int & price)
 {
 	if (!Is_Wanted(Script::EventKind::BEFORE_BUILD)) {
@@ -630,10 +685,42 @@ bool Before_Build(HouseClass const & house, TechnoTypeClass const & type, int & 
 	}
 	Script::DecisionType const decision = Runtime->Before_Build(house.HeapID, type.Name(), price);
 	price = decision.Amount;
-	if (decision.IsCanceled && !decision.Reason.empty() && &house == PlayerPtr) {
-		Show_Message(decision.Reason);
+	return(Is_Allowed(decision, house));
+}
+
+
+bool Before_Capture(TechnoClass const & target, FootClass const & source)
+{
+	if (!Is_Wanted(Script::EventKind::BEFORE_CAPTURE)) {
+		return(true);
 	}
-	return(!decision.IsCanceled);
+	Script::EventType event = Make_Event(Script::EventKind::BEFORE_CAPTURE);
+	event.Fields.emplace_back("object", Script::ObjectType{target.Fetch_ID()});
+	event.Fields.emplace_back("house", Script::HouseType{source.House->HeapID});
+	event.Fields.emplace_back("by", Script::ObjectType{source.Fetch_ID()});
+	return(Is_Allowed(Runtime->Decide(event), *source.House));
+}
+
+
+bool Before_Superweapon(SuperClass const & super, Cell const & cell)
+{
+	if (!Is_Wanted(Script::EventKind::BEFORE_SUPERWEAPON)) {
+		return(true);
+	}
+	return(Is_Allowed(Runtime->Decide(Superweapon_Event(Script::EventKind::BEFORE_SUPERWEAPON, super, cell)), *super.House));
+}
+
+
+bool Before_Crate(FootClass const & object, Cell const & cell)
+{
+	if (!Is_Wanted(Script::EventKind::BEFORE_CRATE)) {
+		return(true);
+	}
+	Script::EventType event = Make_Event(Script::EventKind::BEFORE_CRATE);
+	event.Fields.emplace_back("house", Script::HouseType{object.House->HeapID});
+	event.Fields.emplace_back("object", Script::ObjectType{object.Fetch_ID()});
+	event.Fields.emplace_back("cell", To_Cell(cell));
+	return(Is_Allowed(Runtime->Decide(event), *object.House));
 }
 
 
@@ -783,13 +870,7 @@ void Superweapon_Fired(SuperClass const & super, Cell const & cell)
 	if (!Is_Wanted(Script::EventKind::SUPERWEAPON_FIRED)) {
 		return;
 	}
-	Script::EventType event = Make_Event(Script::EventKind::SUPERWEAPON_FIRED);
-	event.Fields.emplace_back("house", Script::HouseType{super.House->HeapID});
-	event.Fields.emplace_back("name", std::string(super.Class->Name()));
-	if (Is_On_Map(To_Cell(cell))) {
-		event.Fields.emplace_back("cell", To_Cell(cell));
-	}
-	Runtime->Queue(std::move(event));
+	Runtime->Queue(Superweapon_Event(Script::EventKind::SUPERWEAPON_FIRED, super, cell));
 }
 
 
@@ -803,6 +884,88 @@ void Crate_Taken(FootClass const & object, char const * content, Cell const & ce
 	event.Fields.emplace_back("object", Script::ObjectType{object.Fetch_ID()});
 	event.Fields.emplace_back("cell", To_Cell(cell));
 	event.Fields.emplace_back("content", std::string(content));
+	Runtime->Queue(std::move(event));
+}
+
+
+void Promoted(TechnoClass const & object)
+{
+	if (!Is_Wanted(Script::EventKind::PROMOTED)) {
+		return;
+	}
+	Script::EventType event = Make_Event(Script::EventKind::PROMOTED);
+	event.Fields.emplace_back("object", Script::ObjectType{object.Fetch_ID()});
+	event.Fields.emplace_back("house", Script::HouseType{object.House->HeapID});
+	event.Fields.emplace_back("rank", std::string(object.Veterancy.Is_Elite() ? "elite" : "veteran"));
+	Runtime->Queue(std::move(event));
+}
+
+
+static void Queue_Transport(Script::EventKind kind, FootClass const & object, TechnoClass const & transport)
+{
+	if (!Is_Wanted(kind)) {
+		return;
+	}
+	Script::EventType event = Make_Event(kind);
+	event.Fields.emplace_back("object", Script::ObjectType{object.Fetch_ID()});
+	event.Fields.emplace_back("transport", Script::ObjectType{transport.Fetch_ID()});
+	event.Fields.emplace_back("house", Script::HouseType{object.House->HeapID});
+	Runtime->Queue(std::move(event));
+}
+
+
+void Entered_Transport(FootClass const & object, TechnoClass const & transport)
+{
+	Queue_Transport(Script::EventKind::ENTERED_TRANSPORT, object, transport);
+}
+
+
+void Left_Transport(FootClass const & object, TechnoClass const & transport)
+{
+	Queue_Transport(Script::EventKind::LEFT_TRANSPORT, object, transport);
+}
+
+
+/// <summary>
+/// Tells the scripts that an object is sold. Call it before the object leaves the map.
+/// </summary>
+/// <param name="price">The money that its house got back.</param>
+void Sold(TechnoClass const & object, int price)
+{
+	if (!Is_Wanted(Script::EventKind::SOLD)) {
+		return;
+	}
+	Script::EventType event = Make_Event(Script::EventKind::SOLD);
+	event.Fields.emplace_back("object_id", std::int64_t(object.Fetch_ID()));
+	event.Fields.emplace_back("type", std::string(object.TClass->Name()));
+	event.Fields.emplace_back("house", Script::HouseType{object.House->HeapID});
+	event.Fields.emplace_back("cell", To_Cell(object.Get_Coord().As_Cell()));
+	event.Fields.emplace_back("price", std::int64_t(price));
+	Runtime->Queue(std::move(event));
+}
+
+
+void Repaired(TechnoClass const & object)
+{
+	if (!Is_Wanted(Script::EventKind::REPAIRED) || object.Strength < object.TClass->MaxStrength) {
+		return;
+	}
+	Script::EventType event = Make_Event(Script::EventKind::REPAIRED);
+	event.Fields.emplace_back("object", Script::ObjectType{object.Fetch_ID()});
+	event.Fields.emplace_back("house", Script::HouseType{object.House->HeapID});
+	Runtime->Queue(std::move(event));
+}
+
+
+void Alliance_Changed(HouseClass const & house, HouseClass const & other, bool isally)
+{
+	Script::EventKind const kind = isally ? Script::EventKind::ALLIANCE_MADE : Script::EventKind::ALLIANCE_BROKEN;
+	if (!Is_Wanted(kind)) {
+		return;
+	}
+	Script::EventType event = Make_Event(kind);
+	event.Fields.emplace_back("house", Script::HouseType{house.HeapID});
+	event.Fields.emplace_back("other", Script::HouseType{other.HeapID});
 	Runtime->Queue(std::move(event));
 }
 

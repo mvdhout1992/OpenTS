@@ -10,7 +10,7 @@
 // Runs a mod's Lua scripts identically on every machine in a network game.
 //
 // The game queues events as things happen and calls Run_Frame once per frame, after the game
-// logic and before the frame's checksum. Only Before_Damage runs a script in the middle of
+// logic and before the frame's checksum. Only the before_ events run a script in the middle of
 // the game logic, and those scripts cannot change the game.
 
 #pragma once
@@ -48,6 +48,20 @@ namespace Script
 		PRODUCTION_CANCELLED,
 		SUPERWEAPON_FIRED,
 		CRATE_TAKEN,
+		BEFORE_CAPTURE,
+		BEFORE_SUPERWEAPON,
+		BEFORE_CRATE,
+		AREA_ENTERED,
+		AREA_LEFT,
+		PROMOTED,
+		ENTERED_TRANSPORT,
+		LEFT_TRANSPORT,
+		SOLD,
+		REPAIRED,
+		POWER_LOW,
+		POWER_RESTORED,
+		ALLIANCE_MADE,
+		ALLIANCE_BROKEN,
 
 		COUNT
 	};
@@ -89,6 +103,9 @@ namespace Script
 			std::string Tip;
 			bool IsEnabled = true;
 
+			// A press then needs the cell that the player clicked, as Pack_Cell gives it.
+			bool HasTarget = false;
+
 			bool operator==(ButtonType const &) const = default;
 		};
 
@@ -105,6 +122,9 @@ namespace Script
 
 		bool operator==(PanelType const &) const = default;
 	};
+
+	// Puts a cell in the answer of a click on a button with a target.
+	int Pack_Cell(CellType cell);
 
 	struct SourceType
 	{
@@ -148,6 +168,9 @@ namespace Script
 			// These run handlers at once. The handlers cannot change the game.
 			int Before_Damage(int target, int source, int amount, std::string const & warhead);
 			DecisionType Before_Build(int house, std::string const & type, int price);
+
+			// For the other before_ events, which a handler can only cancel.
+			DecisionType Decide(EventType const & event);
 
 			void Run_Frame(void);
 

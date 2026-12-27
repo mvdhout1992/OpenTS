@@ -101,11 +101,21 @@ class FakeHost : public HostClass
 			return(found);
 		}
 
+		std::vector<UnitType> Units(void) const override
+		{
+			std::vector<UnitType> units;
+			for (auto const & [id, object] : Objects) {
+				units.push_back({id, object.House, object.Cell});
+			}
+			return(units);
+		}
+
 		std::vector<int> Houses(void) const override {return {1, 0};}
 		int House_Credits(int id) const override {return(Credits.at(id));}
 		void Add_House_Credits(int id, int amount) override {Credits.at(id) += amount;}
 		bool Is_House_Human(int id) const override {return(Humans.contains(id));}
 		bool Is_House_Defeated(int id) const override {return(Defeated.contains(id));}
+		bool Is_House_Low_Power(int id) const override {return(LowPower.contains(id));}
 		void Message_House(int id, std::string const & text) override {Lines.push_back("to " + std::to_string(id) + ": " + text);}
 
 		// Stands in for the engine's own script functions.
@@ -181,6 +191,7 @@ class FakeHost : public HostClass
 		std::map<int, int> Credits = {{0, 1000}, {1, 1000}};
 		std::set<int> Humans = {0};
 		std::set<int> Defeated;
+		std::set<int> LowPower;
 		std::vector<std::string> Lines;
 };
 
@@ -1194,7 +1205,7 @@ TEST_CASE("wrong options for a question or button are errors")
 	CHECK(Contains(Run(house + "h:ask('q', { text = ('x'):rep(501), " + answers + " })"), "text must be 1 to 500"));
 	CHECK(Contains(Run(house + "h:add_button('b', { tip = 'T' })"), "a button needs a text"));
 	CHECK(Contains(Run(house + "h:add_button('b', { text = 'T', enabled = 1 })"), "enabled must be"));
-	CHECK(Contains(Run(house + "h:add_button('b', { text = 'T', target = 'cell' })"), "target"));
+	CHECK(Contains(Run(house + "h:add_button('b', { text = 'T', target = 'unit' })"), "target must be \"cell\""));
 	CHECK(Run(house + "local n = 0 for i = 1, 20 do if h:add_button('b' .. i, { text = 'T' }) then n = n + 1 end end print(n)") == "8");
 	CHECK(Run(house + "local n = 0 for i = 1, 20 do if h:ask('q' .. i, { text = 'T', " + answers + " }) then n = n + 1 end end print(n)") == "9");
 	CHECK(Run(house + "local o = { text = 'T', " + answers + " } print(h:ask('q', o), h:ask('q', o), h:cancel_question('q'), h:cancel_question('q'))") == "true false true false");
@@ -1236,6 +1247,188 @@ TEST_CASE("open questions, the time left and buttons survive a save")
 		victim.Runtime->Press(0, 1, 0);
 		victim.Frame();
 	}
+}
+
+
+TEST_CASE("a button with a target gives the cell that the player clicked")
+{
+	MatchType match({{"t.lua", R"(
+		on('match_start', function()
+			local h = game.house(0)
+			h:add_button('strike', { text = 'Strike', target = 'cell' })
+			h:add_button('plain', { text = 'Plain', target = 'cell' })
+			h:set_button('plain', { target = false })
+		end)
+		on('button', function(e) print(e.button, e.cell and e.cell.x, e.cell and e.cell.y) end)
+	)"}});
+	match.Start();
+	PanelType const panel = match.Runtime->Panel(0);
+	REQUIRE(panel.Buttons.size() == 2);
+	CHECK(panel.Buttons[0].HasTarget);
+	CHECK_FALSE(panel.Buttons[1].HasTarget);
+	CHECK_FALSE(match.Runtime->Press(0, panel.Buttons[0].Number, -1));
+	CHECK(match.Runtime->Press(0, panel.Buttons[0].Number, Pack_Cell({300, 127})));
+	CHECK(match.Runtime->Press(0, panel.Buttons[1].Number, Pack_Cell({3, 4})));
+	match.Frame();
+	CHECK(match.Host.Has_Line("strike 300 127"));
+	CHECK(match.Host.Has_Line("plain nil nil"));
+}
+
+
+constexpr char const * AREAS = R"(
+on('match_start', function()
+	print(world.add_area('gate', { cell = { x = 10, y = 10 }, radius = 2 }))
+	world.add_area('yard', { from = { x = 25, y = 25 }, to = { x = 20, y = 20 } })
+end)
+on('area_entered', function(e) print('in', e.area, e.object.id, e.house.id) end)
+on('area_left', function(e) print('out', e.area, e.object.id, e.house.id, e.object:is_valid()) end)
+)";
+
+
+TEST_CASE("areas tell which units enter and leave")
+{
+	MatchType match({{"t.lua", AREAS}, {"other.lua", "on('area_entered', function() print('not mine') end)"}});
+	auto const run = [&](void) {
+		match.Host.Lines.clear();
+		for (int frame = 0; frame < 5; frame++) {
+			match.Frame();
+		}
+		return(match.Host.Lines);
+	};
+	using Texts = std::vector<std::string>;
+	match.Start();
+	CHECK(match.Host.Has_Line("true"));
+	int const tank = match.Host.Spawn("TITAN", 0, {10, 12});
+	std::string const id = std::to_string(tank);
+	CHECK(run() == Texts{"t.lua: in gate " + id + " 0"});
+	CHECK(run().empty());
+
+	match.Host.Objects.at(tank).House = 1;
+	CHECK(run() == Texts{"t.lua: out gate " + id + " 0 true", "t.lua: in gate " + id + " 1"});
+	match.Host.Objects.at(tank).Cell = {25, 20};
+	CHECK(run() == Texts{"t.lua: out gate " + id + " 1 true", "t.lua: in yard " + id + " 1"});
+	match.Host.Objects.erase(tank);
+	CHECK(run() == Texts{"t.lua: out yard " + id + " 1 false"});
+}
+
+
+TEST_CASE("an area can move, end and list its units")
+{
+	MatchType match({{"t.lua", R"(
+		on('match_start', function()
+			local u = world.spawn('TITAN', { house = game.house(0), cell = { x = 5, y = 5 } })
+			world.add_area('a', { cell = u:cell(), radius = 1 })
+			after(10, 'move')
+			after(20, 'stop')
+		end)
+		timer('move', function()
+			print('units', #world.area_units('a'))
+			world.add_area('a', { cell = { x = 6, y = 5 }, radius = 1 })
+		end)
+		timer('stop', function() print('end', world.remove_area('a'), world.remove_area('a'), world.area_units('a')) end)
+		on('area_entered', function(e) print('in') end)
+		on('area_left', function(e) print('out') end)
+	)"}});
+	match.Start();
+	for (int frame = 0; frame < 40; frame++) {
+		match.Frame();
+	}
+	CHECK(match.Host.Lines == std::vector<std::string>{"t.lua: in", "t.lua: units 1", "t.lua: end true false nil"});
+
+	CHECK(Contains(Run("world.add_area('a', { radius = 1 })"), "an area needs"));
+	CHECK(Contains(Run("world.add_area('a', { cell = { x = 1, y = 1 }, radius = -1 })"), "radius"));
+	CHECK(Contains(Run("world.add_area('', { cell = { x = 1, y = 1 } })"), "1 to 64"));
+	CHECK(Run("for i = 1, 64 do world.add_area('a' .. i, { cell = { x = 1, y = 1 } }) end "
+		"print(world.add_area('b', { cell = { x = 1, y = 1 } }), world.add_area('a1', { cell = { x = 2, y = 1 } }))") == "false true");
+}
+
+
+TEST_CASE("power events come once per change")
+{
+	MatchType match({{"t.lua", "on('power_low', function(e) print('low', e.house.id) end) on('power_restored', function(e) print('back', e.house.id) end)"}});
+	match.Start();
+	match.Host.LowPower = {1};
+	match.Frame();
+	match.Frame();
+	match.Host.LowPower.clear();
+	match.Frame();
+	match.Host.LowPower = {0};
+	match.Host.Defeated = {0};
+	match.Frame();
+	match.Frame();
+	CHECK(match.Host.Lines == std::vector<std::string>{"t.lua: low 1", "t.lua: back 1"});
+}
+
+
+TEST_CASE("a saved match keeps its areas and power states")
+{
+	MatchType match({{"t.lua", std::string(AREAS) + "on('power_low', function(e) print('low') end) on('power_restored', function(e) print('back') end)"}});
+	match.Start();
+	match.Host.Spawn("TITAN", 0, {10, 10});
+	match.Host.LowPower = {0};
+	for (int frame = 0; frame < 5; frame++) {
+		match.Frame();
+	}
+	std::vector<std::uint8_t> bytes;
+	match.Runtime->Save(bytes);
+
+	MatchType loaded(match.Sources);
+	loaded.Host = match.Host;
+	loaded.Host.Runtime = loaded.Runtime.get();
+	loaded.Host.Lines.clear();
+	std::string error;
+	REQUIRE_MESSAGE(loaded.Runtime->Restore(bytes, error), error);
+	for (int frame = 0; frame < 5; frame++) {
+		loaded.Frame();
+	}
+	CHECK(loaded.Host.Lines.empty());
+	loaded.Host.LowPower.clear();
+	loaded.Host.Objects.clear();
+	for (int frame = 0; frame < 5; frame++) {
+		loaded.Frame();
+	}
+	CHECK(loaded.Host.Lines.size() == 2);
+
+	for (std::size_t size = 0; size < bytes.size(); size += 7) {
+		MatchType broken(match.Sources);
+		CHECK_FALSE(broken.Runtime->Restore(std::span(bytes).first(size), error));
+	}
+}
+
+
+TEST_CASE("an event without a number can only be canceled")
+{
+	EventType event;
+	event.Kind = EventKind::BEFORE_CRATE;
+	event.Fields.emplace_back("house", HouseType{0});
+	MatchType cancel({{"t.lua", "on('before_crate', function(e) e:cancel('no') end)"}});
+	DecisionType const decision = cancel.Runtime->Decide(event);
+	CHECK(decision.IsCanceled);
+	CHECK(decision.Reason == "no");
+
+	MatchType add({{"t.lua", "on('before_crate', function(e) e:cancel() e:percent(5) end)"}});
+	CHECK_FALSE(add.Runtime->Decide(event).IsCanceled);
+	CHECK(add.Host.Has_Line("this event has no number to change"));
+}
+
+
+TEST_CASE("a sold object's data is there for the handler")
+{
+	MatchType match({{"t.lua", R"(
+		on('created', function(e) e.object.data.name = 'Bob' end)
+		on('sold', function(e) print(e.data.name, e.type) end)
+	)"}});
+	match.Start();
+	int const id = match.Host.Spawn("TITAN", 0, {1, 1});
+	match.Frame();
+	EventType event;
+	event.Kind = EventKind::SOLD;
+	event.Fields.emplace_back("object_id", std::int64_t(id));
+	event.Fields.emplace_back("type", std::string("TITAN"));
+	match.Host.Objects.erase(id);
+	match.Runtime->Queue(event);
+	match.Frame();
+	CHECK(match.Host.Has_Line("Bob TITAN"));
 }
 
 
@@ -1299,5 +1492,5 @@ TEST_CASE("one match gives the same checksums in every build")
 		MESSAGE(line);
 	}
 	CHECK(match.Host.Lines.empty());
-	CHECK(result == 3773498160924463148ull);
+	CHECK(result == 7100430449239604044ull);
 }
