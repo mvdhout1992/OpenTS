@@ -43,6 +43,12 @@ constexpr char const * EVENT_NAMES[] = {
 	"trigger",
 	"answer",
 	"button",
+	"before_build",
+	"production_started",
+	"production_finished",
+	"production_cancelled",
+	"superweapon_fired",
+	"crate_taken",
 };
 static_assert(std::size(EVENT_NAMES) == std::size_t(EventKind::COUNT));
 
@@ -163,6 +169,12 @@ char const * Event_Name(EventKind kind)
 }
 
 
+bool Is_Decision(EventKind kind)
+{
+	return(kind == EventKind::BEFORE_DAMAGE || kind == EventKind::BEFORE_BUILD);
+}
+
+
 // What a protected call works on. Lua sees only a pointer to it.
 struct RuntimeClass::ImplClass::JobType
 {
@@ -244,7 +256,7 @@ void RuntimeClass::ImplClass::Charge(lua_State * lua, std::int64_t instructions)
 void RuntimeClass::ImplClass::Begin_Change(lua_State * lua, std::string const & text)
 {
 	if (InlineDepth > 0) {
-		luaL_error(lua, "before_damage handlers can't change the game; use e:add, e:percent or e:cancel");
+		luaL_error(lua, "a before_ handler can't change the game; use e:add, e:percent or e:cancel");
 	}
 	if (IsLoading) {
 		luaL_error(lua, "the game can't be changed while scripts load; use on(\"match_start\", ...)");
@@ -599,25 +611,18 @@ void RuntimeClass::ImplClass::Run_Frame(void)
 
 
 /// <summary>
-/// Asks the before_damage handlers for changes and applies them together, so that the result
-/// does not depend on the order of the scripts. A handler that fails changes nothing.
+/// Asks the handlers of a before_ event for changes and applies them together, so that the
+/// result does not depend on the order of the scripts. A handler that fails changes nothing.
 /// </summary>
-/// <returns>int; the damage to apply, which is never negative</returns>
-int RuntimeClass::ImplClass::Before_Damage(int target, int source, int amount, std::string const & warhead)
+/// <param name="amount">The number that the event is about, before any change.</param>
+DecisionType RuntimeClass::ImplClass::Decide(EventType const & event, int amount)
 {
-	std::vector<int> const & order = Order[std::size_t(EventKind::BEFORE_DAMAGE)];
-	if (order.empty() || amount <= 0 || !StopReason.empty() || InlineDepth >= MAX_INLINE_DEPTH) {
-		return(amount);
+	DecisionType decision;
+	decision.Amount = amount;
+	std::vector<int> const & order = Order[std::size_t(event.Kind)];
+	if (order.empty() || !StopReason.empty() || InlineDepth >= MAX_INLINE_DEPTH) {
+		return(decision);
 	}
-
-	EventType event;
-	event.Kind = EventKind::BEFORE_DAMAGE;
-	event.Fields.emplace_back("target", ObjectType{target});
-	if (source != 0) {
-		event.Fields.emplace_back("source", ObjectType{source});
-	}
-	event.Fields.emplace_back("amount", std::int64_t(amount));
-	event.Fields.emplace_back("warhead", warhead);
 
 	constexpr std::int64_t LIMIT = 1000000000;
 	ModifiersType total;
@@ -637,16 +642,19 @@ int RuntimeClass::ImplClass::Before_Damage(int target, int source, int amount, s
 			total.Add = total.Add + changes.Add;
 			total.Percent = total.Percent + changes.Percent;
 			total.IsCanceled = total.IsCanceled || changes.IsCanceled;
+			if (total.Reason.empty()) {
+				total.Reason = changes.Reason;
+			}
 		}
 	}
 	InlineDepth--;
 
-	if (total.IsCanceled) {
-		return(0);
-	}
+	decision.IsCanceled = total.IsCanceled;
+	decision.Reason = std::move(total.Reason);
 	std::int64_t const base = std::clamp<std::int64_t>(amount + total.Add, 0, LIMIT);
 	std::int64_t const percent = std::clamp<std::int64_t>(100 + total.Percent, 0, LIMIT);
-	return(int(std::min<std::int64_t>(base * percent / 100, INT_MAX)));
+	decision.Amount = int(std::min<std::int64_t>(base * percent / 100, INT_MAX));
+	return(decision);
 }
 
 
@@ -891,9 +899,39 @@ void RuntimeClass::Move_Object_Data(int from, int to)
 }
 
 
+/// <summary>
+/// Asks the before_damage handlers for changes.
+/// </summary>
+/// <returns>int; the damage to apply, which is never negative</returns>
 int RuntimeClass::Before_Damage(int target, int source, int amount, std::string const & warhead)
 {
-	return(Impl->Before_Damage(target, source, amount, warhead));
+	if (amount <= 0 || !Has_Handlers(EventKind::BEFORE_DAMAGE)) {
+		return(amount);
+	}
+	EventType event;
+	event.Kind = EventKind::BEFORE_DAMAGE;
+	event.Fields.emplace_back("target", ObjectType{target});
+	if (source != 0) {
+		event.Fields.emplace_back("source", ObjectType{source});
+	}
+	event.Fields.emplace_back("amount", std::int64_t(amount));
+	event.Fields.emplace_back("warhead", warhead);
+	DecisionType const decision = Impl->Decide(event, amount);
+	return(decision.IsCanceled ? 0 : decision.Amount);
+}
+
+
+/// <summary>
+/// Asks the before_build handlers if the house may build the type, and for what price.
+/// </summary>
+DecisionType RuntimeClass::Before_Build(int house, std::string const & type, int price)
+{
+	EventType event;
+	event.Kind = EventKind::BEFORE_BUILD;
+	event.Fields.emplace_back("house", HouseType{house});
+	event.Fields.emplace_back("type", type);
+	event.Fields.emplace_back("price", std::int64_t(price));
+	return(Impl->Decide(event, price));
 }
 
 

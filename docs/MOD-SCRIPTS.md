@@ -98,6 +98,12 @@ A house keeps its data for the whole match.
 | `trigger` | A map trigger runs its actions | `name`, `code`, `house`, `object`, `cell` |
 | `answer` | A question from this script is answered | `house`, `question`, `answer`, `by` |
 | `button` | A player presses a button from this script | `house`, `button` |
+| `before_build` | Before a house starts or queues a production | `house`, `type`, `price` |
+| `production_started` | A factory starts on an object | `house`, `type`, `price` |
+| `production_finished` | An object is complete, before it leaves the factory or is placed | `house`, `type`, `price` |
+| `production_cancelled` | An object in a factory is given up and its money returned | `house`, `type`, `price` |
+| `superweapon_fired` | A house uses a superweapon | `house`, `name`, `cell` |
+| `crate_taken` | A unit picks up a crate | `house`, `object`, `cell`, `content` |
 
 `source` and `killer_house` are `nil` when nothing in particular caused the event. Selling or
 capturing an object is not a `destroyed` event. An object that was in the map file when the
@@ -115,7 +121,18 @@ on("trigger", function(e)
 end)
 ```
 
-Every event except `before_damage` is handled after the frame's game logic. An event that a
+`production_cancelled` can follow `production_finished`, because a player can give up a building
+that is ready to place. Removing a unit that still waits in the queue has no event.
+
+In a `superweapon_fired` event, `name` is the superweapon's INI name, and `cell` is `nil` for a
+superweapon without a target, such as the firestorm defense. `world.ion_cannon` and the other
+`world` effects are not superweapons and have no event.
+
+In a `crate_taken` event, `content` is the crate's name in the `[Powerups]` section, such as
+`"Money"` or `"Veteran"`. A `"Unit"` crate pays money when its unit cannot appear. The object can
+be dead when the handler runs, because some crates explode.
+
+Every event except `before_damage` and `before_build` is handled after the frame's game logic. An event that a
 script causes is handled in the next frame.
 
 `on(event, handler, { priority = 1 })` returns a subscription with `:off()` and `:resume()`.
@@ -133,6 +150,34 @@ The result does not depend on which script ran first. Two handlers that each cal
 `e:percent(-50)` therefore cancel all damage. `amount` is the damage after armor. Damage that
 the game forces, such as `:destroy()`, does not reach these handlers, and a handler cannot
 change the game in any other way.
+
+### Changing production
+
+A `before_build` handler can use the same three calls. `e:add(n)` and `e:percent(n)` change the
+price of this one object with the same formula, and `e:cancel(reason)` refuses the production.
+The reason is optional, at most 200 bytes long, and shown to that house's player only.
+
+```lua
+on("before_build", function(e)
+  if e.type == "GAPLUG" and e.house:credits() < 5000 then
+    e:cancel("An upgrade center needs 5000 credits in the bank")
+  elseif e.type == "MMCH" then
+    e:percent(-25)
+  end
+end)
+```
+
+- A unit that goes into the queue asks twice: when the player orders it and when the factory
+  starts on it. The second answer sets the price. When the second answer is a refusal, the unit
+  leaves the queue and the next one gets its turn.
+- Resuming a paused production does not ask again.
+- Giving up a production returns what was paid for it. Selling a finished object still pays by
+  the normal price, so a large discount lets a player earn money by selling.
+- The sidebar shows the normal price, and a refused object keeps its picture there.
+- A computer house asks too. When its next base building is refused, it keeps trying that building
+  and does not go on to the next one, so do not refuse buildings to a computer house for long.
+
+`economy.lua` is a complete example with these prices, crates and superweapons.
 
 ### Functions
 
@@ -262,7 +307,7 @@ functions that `apitest.lua` tries.
 | `house:defeat()` | Destroys everything the house owns; `true` when the house was still playing |
 | `house:win()` | Defeats every house that is not an ally both ways; `true` when the house was still playing |
 | `house:reveal_map()` | Shows the whole map to the house |
-| `house:produce(type)` | `"ok"`, `"illegal"` when the house may not build it, or `"cant"` when production did not start |
+| `house:produce(type)` | `"ok"`, `"illegal"` when the house may not build it or a `before_build` handler refused, or `"cant"` when production did not start |
 | `house:factory(type)` | The production of that type, or `nil` |
 | `house:create_team(name)` | A team of that team type, or `nil` when the type's limit is reached |
 | `house:superweapon(name)` | The superweapon with that INI name, or `nil` |
@@ -306,6 +351,7 @@ The difficulty and the country set the percentages that a house starts with, so 
 | `unit:can_reach(cell)` | `true` when the ground connects them for this unit |
 | `unit:stop()`, `:scatter()` | `true` when the unit can take orders |
 | `unit:clear_route()` | Removes the cells that `add_waypoint` added |
+| `object:flash(frames)` | Makes it flash for that time, or stops it with 0; `true` when it is on the map |
 | `object:stun(frames)` | Switches it off for that time; `false` for aircraft |
 | `unit:can_deploy()`, `:deploy()` | `deploy` is `true` when the order was given; the unit may still find no room |
 | `object:passengers()` | A list of the units inside |
@@ -503,7 +549,7 @@ object's `.id` as the key.
 | Limit | Value | At the limit |
 | --- | --- | --- |
 | Instructions in one handler | 100,000 | The handler fails |
-| Instructions in one frame | 1,000,000 | The remaining handlers run in the next frame; `before_damage` handlers are skipped |
+| Instructions in one frame | 1,000,000 | The remaining handlers run in the next frame; `before_damage` and `before_build` handlers are skipped |
 | Errors in one handler | 5 | The handler is switched off |
 | Values in `state` and `data`, all scripts | 65,536 | The handler fails |
 | Waiting timers | 4,096 | The handler fails |
@@ -512,7 +558,7 @@ object's `.id` as the key.
 | Memory, all scripts | 64 MB | All scripts stop |
 
 A handler that fails keeps the changes it already made to the game and to `state`. A failed
-`before_damage` handler does not change the damage. The debug log has the error with its file,
+`before_damage` or `before_build` handler changes nothing. The debug log has the error with its file,
 line and frame.
 
 When all scripts stop, the match continues without them and shows a message. If that happens on

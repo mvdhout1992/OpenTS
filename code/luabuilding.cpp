@@ -243,12 +243,11 @@ int House_Produce(lua_State * lua)
 	}
 
 	// No one would place a building that a computer house makes this way.
-	if ((type->Fetch_RTTI() == RTTI_BUILDINGTYPE && !house->Is_Human_Player())
-			|| house->Begin_Production(type->Fetch_RTTI(), type->Fetch_Heap_ID()) != PROD_OK) {
-		lua_pushliteral(lua, "cant");
-		return(1);
+	ProdFailType result = PROD_CANT;
+	if (type->Fetch_RTTI() != RTTI_BUILDINGTYPE || house->Is_Human_Player()) {
+		result = house->Begin_Production(type->Fetch_RTTI(), type->Fetch_Heap_ID());
 	}
-	lua_pushliteral(lua, "ok");
+	lua_pushstring(lua, result == PROD_OK ? "ok" : result == PROD_ILLEGAL ? "illegal" : "cant");
 	return(1);
 }
 

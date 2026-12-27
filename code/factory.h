@@ -69,7 +69,7 @@ class FactoryClass : public AbstractClass, private StageClass
 		bool Has_Completed(void);
 		bool Is_Building(void) const {return(Fetch_Rate() != 0 && !IsSuspended);};
 		bool Is_Suspended(void) const {return(Object != NULL && IsSuspended);}
-		bool Set(TechnoTypeClass const & object, HouseClass & house, bool resume);
+		bool Set(TechnoTypeClass const & object, HouseClass & house, bool resume, int price);
 		bool Set(int const & type, HouseClass & house);
 		bool Start(bool onhold);
 		bool Suspend(bool onhold=true);
@@ -83,7 +83,7 @@ class FactoryClass : public AbstractClass, private StageClass
 
 		int Build_Rate(void) const;
 
-		void Resume_Queue(void);
+		bool Resume_Queue(void);
 		bool Remove_From_Queue(const TechnoTypeClass *type);
 		int Total(const TechnoTypeClass *type);
 		bool Is_Queued(const TechnoTypeClass *type);

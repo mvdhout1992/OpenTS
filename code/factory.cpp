@@ -57,6 +57,7 @@
 #include "dbgprint.h"
 #include "globals.h"
 #include "house.h"
+#include "modscript.h"
 #include "rules.h"
 #include "savestream.h"
 #include "sun.h"
@@ -186,6 +187,9 @@ void FactoryClass::AI(void)
 					Set_Rate(0);
 					House->Spend_Money(Balance);
 					Balance = 0;
+					if (Object != NULL) {
+						ModScript::Production_Finished(*Object);
+					}
 
 					// The player's own house releases the object in this same frame, before the sidebar could announce it.
 					if (Object != NULL && Object->RTTI != RTTI_BUILDING && House == PlayerPtr && House->Is_Human_Player()) {
@@ -244,7 +248,7 @@ bool FactoryClass::Has_Changed(void)
  * HISTORY:                                                                                    *
  *   12/26/1994 JLB : Created.                                                                 *
  *=============================================================================================*/
-bool FactoryClass::Set(TechnoTypeClass const & object, HouseClass & house, bool resume)
+bool FactoryClass::Set(TechnoTypeClass const & object, HouseClass & house, bool resume, int price)
 {
 	/*
 	**	If there is any production currently in progress, abandon it.
@@ -287,8 +291,9 @@ bool FactoryClass::Set(TechnoTypeClass const & object, HouseClass & house, bool 
 
 	if (Object) {
 		House  = Object->House;
-		Balance = object.Cost_Of(House);
+		Balance = price;
 		Object->PurchasePrice = Balance;
+		ModScript::Production_Started(*Object, price);
 	}
 
 	/*
@@ -441,7 +446,9 @@ bool FactoryClass::Abandon(void)
 			/*
 			**	Refund all money expended so far, back to the owner of the object under construction.
 			*/
-			int money = Object->Class_Of()->Cost_Of(Object->House);
+			// The price can differ from the type's cost, so a refund returns what was paid.
+			int money = Object->PurchasePrice;
+			ModScript::Production_Cancelled(*Object);
 			House->Refund_Money(money - Balance, INCOME_REFUND_PRODUCTION);
 			Balance = 0;
 		}
@@ -699,18 +706,22 @@ void FactoryClass::Detach(AbstractClass const * target, bool all)
 /// queue is handed back to the owning house, which begins production of it as though
 /// the player had just clicked on it.
 /// </summary>
-void FactoryClass::Resume_Queue(void)
+bool FactoryClass::Resume_Queue(void)
 {
-	if (QueuedObjects.Count()) {
-		if (Object == NULL && (!Fetch_Rate() || IsSuspended)) {
-			const TechnoTypeClass *object = QueuedObjects[0];
-			QueuedObjects.Delete_Index(0);
-			int id = object->Fetch_Heap_ID();
-			if (id >= 0) {
-				House->Begin_Production(object->RTTI, id, true);
-			}
+	bool isrefused = false;
+	while (QueuedObjects.Count()) {
+		if (Object != NULL || (Fetch_Rate() && !IsSuspended)) {
+			return(false);
 		}
+		const TechnoTypeClass *object = QueuedObjects[0];
+		QueuedObjects.Delete_Index(0);
+		int id = object->Fetch_Heap_ID();
+		if (id < 0 || House->Begin_Production(object->RTTI, id, true) != PROD_ILLEGAL) {
+			return(false);
+		}
+		isrefused = true;
 	}
+	return(isrefused);
 }
 
 

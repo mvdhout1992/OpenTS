@@ -2447,6 +2447,17 @@ ProdFailType HouseClass::Begin_Production(RTTIType type, int id, bool resume)
 	ProductionQueueType const queue = tech->Production_Queue();
 	fptr = Production.Shared_Factory(queue);
 
+	// Continuing a paused production, or an order that fails anyway, is not a new decision.
+	int price = tech->Cost_Of(this);
+	bool const iscontinued = fptr != NULL && fptr->IsSuspended && fptr->Object != NULL && fptr->Object->TClass == tech;
+	bool const isbusy = fptr != NULL && fptr->Is_Building() && type == RTTI_BUILDINGTYPE;
+	if (!iscontinued && !isbusy && !ModScript::Before_Build(*this, *tech, price)) {
+		if (Is_Player_Control()) {
+			Sound_Effect(Rule->ScoldSound);
+		}
+		return(PROD_ILLEGAL);
+	}
+
 	if (fptr == NULL) {
 		fptr = new FactoryClass;
 
@@ -2480,7 +2491,7 @@ ProdFailType HouseClass::Begin_Production(RTTIType type, int id, bool resume)
 	}
 
 	if (!has_suspended) {
-		result = fptr->Set(*tech, *this, resume);
+		result = fptr->Set(*tech, *this, resume, price);
 	}
 
 	if (result) {
@@ -2640,8 +2651,9 @@ ProdFailType HouseClass::Abandon_Production(ProductionQueueType queue, int id)
 	if (fptr->QueuedObjects.Count() == 0) {
 		Production.Set_Factory(queue, NULL);
 		delete fptr;
-	} else {
-		fptr->Resume_Queue();
+	} else if (fptr->Resume_Queue()) {
+		Production.Set_Factory(queue, NULL);
+		delete fptr;
 	}
 
 	return(PROD_OK);
@@ -2876,11 +2888,16 @@ void HouseClass::Factory_AI(BuildingClass * structure, ProductionQueueType queue
 					**	If a suitable object type was selected for production, then start
 					**	producing it now.
 					*/
+					int price = techno != NULL ? techno->Cost_Of(this) : 0;
+					if (techno != NULL && !ModScript::Before_Build(*this, *techno, price)) {
+						Production.Clear_Choice(queue);
+						techno = NULL;
+					}
 					if (techno != NULL) {
 						factory = new FactoryClass;
 						if (factory != NULL) {
 							Production.Set_Factory(queue, factory, structure);
-							if (!factory->Set(*techno, *this, false)) {
+							if (!factory->Set(*techno, *this, false, price)) {
 								delete factory;
 							} else {
 								Production_Begun(factory->Get_Object());

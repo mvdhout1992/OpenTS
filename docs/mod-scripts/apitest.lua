@@ -205,6 +205,57 @@ test("computer answer", function()
     by = state.by == "computer", removed = me():remove_button("test") }
 end)
 
+-- What the events and the hook of the next tests report.
+on("before_build", function(e)
+  if state.refuse then e:cancel("API test: refused") else e:percent(-50) end
+end)
+
+on("production_started", function(e)
+  state.started, state.paid = e.type, e.price
+end)
+
+on("production_cancelled", function(e)
+  state.given_up = e.type
+end)
+
+on("superweapon_fired", function(e)
+  state.fired = e.name
+end)
+
+-- The next three tests need a GDI construction yard, because only a house that may build the type
+-- gets this far.
+test("refused production", function()
+  state.refuse = true
+  local refused = me():produce("GAPOWR")
+  state.refuse = nil
+  state.started = nil
+  local allowed = me():produce("GAPOWR")
+  return all { order = { "a GDI construction yard", "refused", "allowed" }, ["a GDI construction yard"] = allowed ~= "illegal",
+    refused = refused == "illegal", allowed = allowed == "ok" }
+end)
+
+test("half price", function()
+  local factory = me():factory("GAPOWR")
+  return all { order = { "started", "paid", "cancel" }, started = state.started == "GAPOWR",
+    paid = state.paid > 0 and state.paid < rules.type("GAPOWR").cost, cancel = factory ~= nil and factory:cancel() }
+end)
+
+test("production cancelled", function()
+  return state.given_up == "GAPOWR"
+end)
+
+test("superweapon and flash", function()
+  local weapon = me():superweapon("IonCannonSpecial")
+  weapon:grant(true)
+  weapon:charge()
+  return all { order = { "flash", "fire" },
+    flash = spawn("E1", me(), state.base):flash(30), fire = weapon:fire(away(14)) }
+end)
+
+test("superweapon event", function()
+  return state.fired == "IonCannonSpecial"
+end)
+
 test("defeat", function()
   return foe():defeat()
 end)

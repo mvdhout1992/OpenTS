@@ -121,6 +121,7 @@ namespace Script
 				std::int64_t Add = 0;
 				std::int64_t Percent = 0;
 				bool IsCanceled = false;
+				std::string Reason;
 			};
 
 			ImplClass(HostClass & host, LimitsType const & limits);
@@ -130,7 +131,7 @@ namespace Script
 
 			bool Load(std::vector<SourceType> const & sources, std::string & error);
 			void Run_Frame(void);
-			int Before_Damage(int target, int source, int amount, std::string const & warhead);
+			DecisionType Decide(EventType const & event, int amount);
 			void Queue_Event(EventType event);
 			void Move_Object_Data(int from, int to);
 			void Save(std::vector<std::uint8_t> & bytes) const;
@@ -205,6 +206,9 @@ namespace Script
 	using ImplType = RuntimeClass::ImplClass;
 
 	char const * Event_Name(EventKind kind);
+
+	// Tells if handlers of this event run at once and decide something.
+	bool Is_Decision(EventKind kind);
 
 	// The ID of the object that a destroyed event is about.
 	int Destroyed_ID(EventType const & event);

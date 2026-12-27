@@ -42,6 +42,12 @@ namespace Script
 		TRIGGER,
 		ANSWER,
 		BUTTON,
+		BEFORE_BUILD,
+		PRODUCTION_STARTED,
+		PRODUCTION_FINISHED,
+		PRODUCTION_CANCELLED,
+		SUPERWEAPON_FIRED,
+		CRATE_TAKEN,
 
 		COUNT
 	};
@@ -59,6 +65,17 @@ namespace Script
 
 		// Only this script's handlers run, or every script's when it is below zero.
 		int Script = -1;
+	};
+
+	// What the handlers of a before_ event decided together.
+	struct DecisionType
+	{
+		// The number that the event was about, with every change applied. It is never negative.
+		int Amount = 0;
+		bool IsCanceled = false;
+
+		// The first text that a handler gave when it canceled, or empty.
+		std::string Reason;
 	};
 
 	// What one player can click: the open question and the player's buttons. The numbers name
@@ -128,7 +145,10 @@ namespace Script
 			// Gives one object's data to another that takes its place in the game.
 			void Move_Object_Data(int from, int to);
 
+			// These run handlers at once. The handlers cannot change the game.
 			int Before_Damage(int target, int source, int amount, std::string const & warhead);
+			DecisionType Before_Build(int house, std::string const & type, int price);
+
 			void Run_Frame(void);
 
 			// Every machine must make the same calls to Press in the same frame.

@@ -1239,6 +1239,43 @@ TEST_CASE("open questions, the time left and buttons survive a save")
 }
 
 
+TEST_CASE("before_build changes the price or refuses the production")
+{
+	SourceType const rules = {"rules.lua", R"(
+		on('before_build', function(e)
+			if e.type == 'NUKE' and e.house:credits() < 5000 then e:cancel('You need 5000 credits') end
+			if e.type == 'TANK' then e:percent(-50) end
+		end)
+	)"};
+	SourceType const tax = {"tax.lua", "on('before_build', function(e) if e.price > 0 then e:add(100) end end)"};
+	for (bool reversed : {false, true}) {
+		MatchType match(reversed ? std::vector<SourceType>{tax, rules} : std::vector<SourceType>{rules, tax});
+		DecisionType const tank = match.Runtime->Before_Build(0, "TANK", 700);
+		CHECK(tank.Amount == 400);
+		CHECK(!tank.IsCanceled);
+		CHECK(match.Runtime->Before_Build(0, "JEEP", 0).Amount == 0);
+
+		DecisionType const nuke = match.Runtime->Before_Build(0, "NUKE", 1000);
+		CHECK(nuke.IsCanceled);
+		CHECK(nuke.Reason == "You need 5000 credits");
+	}
+}
+
+
+TEST_CASE("a before_build handler that fails or changes the game refuses nothing")
+{
+	for (std::string const body : {"e:cancel() error('stop')", "e:cancel() e.house:add_credits(1)", "e:cancel(string.rep('x', 201))"}) {
+		MatchType match({{"t.lua", "on('before_build', function(e) " + body + " end)"}});
+		DecisionType const decision = match.Runtime->Before_Build(0, "TANK", 700);
+		CHECK(!decision.IsCanceled);
+		CHECK(decision.Reason.empty());
+		CHECK(decision.Amount == 700);
+	}
+	MatchType empty({{"t.lua", "x = 1"}});
+	CHECK(empty.Runtime->Before_Build(0, "TANK", 700).Amount == 700);
+}
+
+
 TEST_CASE("a click on one machine alone reaches the checksum")
 {
 	MatchType first({{"t.lua", PROMPTS}});

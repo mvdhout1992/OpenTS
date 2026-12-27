@@ -112,6 +112,7 @@
 #include "lightcon.h"
 #include "logic.h"
 #include "mixfile.h"
+#include "modscript.h"
 #include "overlay.h"
 #include "overtype.h"
 #include "rules.h"
@@ -3679,6 +3680,8 @@ bool CellClass::Goodie_Check(FootClass * object)
 		if (powerup == CRATE_SQUAD) {
 			powerup = CRATE_MONEY;
 		}
+
+		ModScript::Crate_Taken(*object, CrateNames[powerup], CellID);
 
 		/*
 		**	Generate any corresponding animation associated with this crate powerup.

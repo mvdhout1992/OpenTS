@@ -299,6 +299,16 @@ int Unit_Add_Waypoint(lua_State * lua)
 
 
 // Switches the object off for a time, as an EMP blast does.
+int Unit_Flash(lua_State * lua)
+{
+	int const frames = Check_Range(lua, 2, 0, 10000);
+	TechnoClass * const techno = Check_Techno(lua, 1);
+	Begin_Change(lua, "flash", {techno->Fetch_ID(), frames});
+	techno->FlashCount = frames;
+	return(Push_Result(lua, !techno->IsInLimbo));
+}
+
+
 int Unit_Stun(lua_State * lua)
 {
 	int const frames = Check_Range(lua, 2, 1, 100000);
@@ -531,6 +541,7 @@ constexpr luaL_Reg METHODS[] = {
 	{"destination", Unit_Destination},
 	{"facing", Unit_Facing},
 	{"firepower", Unit_Firepower},
+	{"flash", Unit_Flash},
 	{"group", Unit_Group},
 	{"in_team", Unit_In_Team},
 	{"is_harvesting", Unit_Is_Harvesting},

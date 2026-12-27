@@ -62,6 +62,7 @@
 #include "inline.h"
 #include "ionblast.h"
 #include "language/language.h"
+#include "modscript.h"
 #include "mouse.h"
 #include "rules.h"
 #include "savestream.h"
@@ -644,6 +645,8 @@ bool SuperClass::Can_Place(void) const
 /// targeting cursor gets cleared.</param>
 void SuperClass::Place(Cell const & cell, bool player)
 {
+	ModScript::Superweapon_Fired(*this, cell);
+
 	switch (Class->Type) {
 		case SUPER_DROP_PODS:
 			Drop_Pods(cell);

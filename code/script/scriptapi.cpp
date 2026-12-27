@@ -27,12 +27,13 @@ namespace {
 
 constexpr char const * STATE_TYPE = "saved table";
 constexpr char const * SUBSCRIPTION_TYPE = "subscription";
-constexpr char const * DAMAGE_TYPE = "OpenTS.Damage";
+constexpr char const * DECISION_TYPE = "OpenTS.Decision";
 
 constexpr char const * STATE_LIMIT_TEXT = "the scripts keep more than %d values in state and data";
 
 constexpr lua_Integer MODIFIER_LIMIT = 1000000000;
 constexpr lua_Integer MAX_TIMER_FRAMES = 10000000;
+constexpr std::size_t MAX_REASON = 200;
 
 
 }
@@ -565,20 +566,20 @@ constexpr luaL_Reg HOUSE_FIELDS[] = {
 };
 
 
-// ---- before_damage ----
+// ---- before_ events ----
 
 ImplType::ModifiersType & Check_Modifiers(lua_State * lua)
 {
 	ImplType & impl = ImplType::From(lua);
 	impl.Charge(lua, 5);
 	if (impl.Modifiers == nullptr) {
-		luaL_error(lua, "damage can only be changed while its before_damage handler runs");
+		luaL_error(lua, "a before_ event can only be changed while its handler runs");
 	}
 	return(*impl.Modifiers);
 }
 
 
-int Damage_Add(lua_State * lua)
+int Decision_Add(lua_State * lua)
 {
 	ImplType::ModifiersType & changes = Check_Modifiers(lua);
 	lua_Integer const amount = std::clamp(luaL_checkinteger(lua, 2), -MODIFIER_LIMIT, MODIFIER_LIMIT);
@@ -587,7 +588,7 @@ int Damage_Add(lua_State * lua)
 }
 
 
-int Damage_Percent(lua_State * lua)
+int Decision_Percent(lua_State * lua)
 {
 	ImplType::ModifiersType & changes = Check_Modifiers(lua);
 	lua_Integer const amount = std::clamp(luaL_checkinteger(lua, 2), -MODIFIER_LIMIT, MODIFIER_LIMIT);
@@ -596,17 +597,23 @@ int Damage_Percent(lua_State * lua)
 }
 
 
-int Damage_Cancel(lua_State * lua)
+int Decision_Cancel(lua_State * lua)
 {
-	Check_Modifiers(lua).IsCanceled = true;
+	ImplType::ModifiersType & changes = Check_Modifiers(lua);
+	std::string const reason = luaL_optstring(lua, 2, "");
+	luaL_argcheck(lua, reason.size() <= MAX_REASON, 2, "the reason must be at most 200 bytes long");
+	changes.IsCanceled = true;
+	if (changes.Reason.empty()) {
+		changes.Reason = reason;
+	}
 	return(0);
 }
 
 
-constexpr luaL_Reg DAMAGE_METHODS[] = {
-	{"add", Damage_Add},
-	{"cancel", Damage_Cancel},
-	{"percent", Damage_Percent},
+constexpr luaL_Reg DECISION_METHODS[] = {
+	{"add", Decision_Add},
+	{"cancel", Decision_Cancel},
+	{"percent", Decision_Percent},
 	{nullptr, nullptr},
 };
 
@@ -1026,9 +1033,9 @@ void Create_Types(lua_State * lua)
 	Hide_Metatable(lua);
 	lua_pop(lua, 1);
 
-	luaL_newmetatable(lua, DAMAGE_TYPE);
+	luaL_newmetatable(lua, DECISION_TYPE);
 	lua_newtable(lua);
-	luaL_setfuncs(lua, DAMAGE_METHODS, 0);
+	luaL_setfuncs(lua, DECISION_METHODS, 0);
 	lua_setfield(lua, -2, "__index");
 	Hide_Metatable(lua);
 	lua_pop(lua, 1);
@@ -1200,8 +1207,8 @@ void Push_Event(lua_State * lua, EventType const & event)
 		}
 		lua_setfield(lua, -2, name.c_str());
 	}
-	if (event.Kind == EventKind::BEFORE_DAMAGE) {
-		luaL_setmetatable(lua, DAMAGE_TYPE);
+	if (Is_Decision(event.Kind)) {
+		luaL_setmetatable(lua, DECISION_TYPE);
 	}
 
 	// The object is gone, so its handle can no longer reach the data.

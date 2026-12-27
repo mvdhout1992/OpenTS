@@ -32,6 +32,8 @@
 #include "scenario.h"
 #include "session.h"
 #include "statehash.h"
+#include "super.h"
+#include "suprtype.h"
 #include "target.h"
 #include "team.h"
 #include "unit.h"
@@ -621,6 +623,20 @@ int Before_Damage(TechnoClass const & target, TechnoClass const * source, int da
 }
 
 
+bool Before_Build(HouseClass const & house, TechnoTypeClass const & type, int & price)
+{
+	if (!Is_Wanted(Script::EventKind::BEFORE_BUILD)) {
+		return(true);
+	}
+	Script::DecisionType const decision = Runtime->Before_Build(house.HeapID, type.Name(), price);
+	price = decision.Amount;
+	if (decision.IsCanceled && !decision.Reason.empty() && &house == PlayerPtr) {
+		Show_Message(decision.Reason);
+	}
+	return(!decision.IsCanceled);
+}
+
+
 void Damaged(TechnoClass const & target, TechnoClass const * source, int damage)
 {
 	if (!Is_Wanted(Script::EventKind::DAMAGED)) {
@@ -722,6 +738,71 @@ void House_Defeated(HouseClass const & house)
 	}
 	Script::EventType event = Make_Event(Script::EventKind::HOUSE_DEFEATED);
 	event.Fields.emplace_back("house", Script::HouseType{house.HeapID});
+	Runtime->Queue(std::move(event));
+}
+
+
+// Queues an event about an object that a factory makes.
+static void Queue_Production(Script::EventKind kind, TechnoClass const & object, int price)
+{
+	if (!Is_Wanted(kind)) {
+		return;
+	}
+	Script::EventType event = Make_Event(kind);
+	event.Fields.emplace_back("house", Script::HouseType{object.House->HeapID});
+	event.Fields.emplace_back("type", std::string(object.TClass->Name()));
+	event.Fields.emplace_back("price", std::int64_t(price));
+	Runtime->Queue(std::move(event));
+}
+
+
+void Production_Started(TechnoClass const & object, int price)
+{
+	Queue_Production(Script::EventKind::PRODUCTION_STARTED, object, price);
+}
+
+
+void Production_Finished(TechnoClass const & object)
+{
+	Queue_Production(Script::EventKind::PRODUCTION_FINISHED, object, object.PurchasePrice);
+}
+
+
+void Production_Cancelled(TechnoClass const & object)
+{
+	Queue_Production(Script::EventKind::PRODUCTION_CANCELLED, object, object.PurchasePrice);
+}
+
+
+/// <summary>
+/// Tells the scripts that a house used a superweapon.
+/// </summary>
+/// <param name="cell">The target, which is not on the map for a weapon without one.</param>
+void Superweapon_Fired(SuperClass const & super, Cell const & cell)
+{
+	if (!Is_Wanted(Script::EventKind::SUPERWEAPON_FIRED)) {
+		return;
+	}
+	Script::EventType event = Make_Event(Script::EventKind::SUPERWEAPON_FIRED);
+	event.Fields.emplace_back("house", Script::HouseType{super.House->HeapID});
+	event.Fields.emplace_back("name", std::string(super.Class->Name()));
+	if (Is_On_Map(To_Cell(cell))) {
+		event.Fields.emplace_back("cell", To_Cell(cell));
+	}
+	Runtime->Queue(std::move(event));
+}
+
+
+void Crate_Taken(FootClass const & object, char const * content, Cell const & cell)
+{
+	if (!Is_Wanted(Script::EventKind::CRATE_TAKEN)) {
+		return;
+	}
+	Script::EventType event = Make_Event(Script::EventKind::CRATE_TAKEN);
+	event.Fields.emplace_back("house", Script::HouseType{object.House->HeapID});
+	event.Fields.emplace_back("object", Script::ObjectType{object.Fetch_ID()});
+	event.Fields.emplace_back("cell", To_Cell(cell));
+	event.Fields.emplace_back("content", std::string(content));
 	Runtime->Queue(std::move(event));
 }
 

@@ -22,10 +22,13 @@
 class BuildingClass;
 class CCINIClass;
 class Cell;
+class FootClass;
 class HouseClass;
 class ObjectClass;
 class SaveStreamClass;
+class SuperClass;
 class TechnoClass;
+class TechnoTypeClass;
 class TriggerClass;
 class WarheadTypeClass;
 
@@ -57,6 +60,10 @@ namespace ModScript
 	void Run_Frame(void);
 
 	int Before_Damage(TechnoClass const & target, TechnoClass const * source, int damage, WarheadTypeClass const * warhead);
+	// Asks the scripts if the house may build the type, and shows the house's own player why not.
+	// The price goes in as the normal price and comes back as the one to pay.
+	bool Before_Build(HouseClass const & house, TechnoTypeClass const & type, int & price);
+
 	void Damaged(TechnoClass const & target, TechnoClass const * source, int damage);
 	void Destroyed(TechnoClass const & object, TechnoClass const * source);
 	void Created(TechnoClass const & object);
@@ -64,6 +71,11 @@ namespace ModScript
 	void Captured(BuildingClass const & building, HouseClass const & oldhouse);
 	void Triggered(TriggerClass const & trigger, ObjectClass const * object, Cell const & cell);
 	void House_Defeated(HouseClass const & house);
+	void Production_Started(TechnoClass const & object, int price);
+	void Production_Finished(TechnoClass const & object);
+	void Production_Cancelled(TechnoClass const & object);
+	void Superweapon_Fired(SuperClass const & super, Cell const & cell);
+	void Crate_Taken(FootClass const & object, char const * content, Cell const & cell);
 
 	// The local machine draws what Panel returns and sends each click as a SCRIPT_CLICK event,
 	// which calls Press on every machine.
