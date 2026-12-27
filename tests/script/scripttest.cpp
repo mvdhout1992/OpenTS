@@ -26,6 +26,7 @@
 #include <iterator>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -103,8 +104,8 @@ class FakeHost : public HostClass
 		std::vector<int> Houses(void) const override {return {1, 0};}
 		int House_Credits(int id) const override {return(Credits.at(id));}
 		void Add_House_Credits(int id, int amount) override {Credits.at(id) += amount;}
-		bool Is_House_Human(int id) const override {return(id == 0);}
-		bool Is_House_Defeated(int) const override {return(false);}
+		bool Is_House_Human(int id) const override {return(Humans.contains(id));}
+		bool Is_House_Defeated(int id) const override {return(Defeated.contains(id));}
 		void Message_House(int id, std::string const & text) override {Lines.push_back("to " + std::to_string(id) + ": " + text);}
 
 		// Stands in for the engine's own script functions.
@@ -178,6 +179,8 @@ class FakeHost : public HostClass
 		int NextID = 1000001;
 		std::map<int, FakeObject> Objects;
 		std::map<int, int> Credits = {{0, 1000}, {1, 1000}};
+		std::set<int> Humans = {0};
+		std::set<int> Defeated;
 		std::vector<std::string> Lines;
 };
 
@@ -352,7 +355,7 @@ TEST_CASE("the example mod pays and doubles bounties")
 
 TEST_CASE("the examples for the engine functions load")
 {
-	for (char const * const name : {"hill.lua", "savetest.lua", "unitshield.lua", "apitest.lua"}) {
+	for (char const * const name : {"hill.lua", "savetest.lua", "unitshield.lua", "apitest.lua", "choices.lua"}) {
 		MatchType match({{name, Example(name)}});
 		CHECK_MESSAGE(match.IsLoaded, match.Error);
 	}
@@ -1017,6 +1020,237 @@ TEST_CASE("a difference in one machine's data reaches the checksum")
 }
 
 
+// Asks both houses and prints every answer and press.
+char const * const PROMPTS = R"(
+on("match_start", function()
+	for _, house in ipairs(game.houses()) do
+		house:ask("one", { text = "First?", answers = { { id = "a", text = "Aa" }, { id = "b", text = "Bb" }, { id = "c", text = "Cc" } }, default = "b", frames = 5 })
+		house:ask("two", { text = "Second?", answers = { { id = "x", text = "Xx" }, { id = "y", text = "Yy" } } })
+	end
+	game.house(0):add_button("go", { text = "Go", tip = "Goes" })
+end)
+on("answer", function(e) print(e.house.id, e.question, e.answer, e.by) end)
+on("button", function(e) print("pressed", e.button) end)
+)";
+
+
+std::vector<std::string> Lines_With(MatchType const & match, std::string const & start)
+{
+	std::vector<std::string> found;
+	for (std::string const & line : match.Host.Lines) {
+		if (line.starts_with("t.lua: " + start)) {
+			found.push_back(line.substr(7));
+		}
+	}
+	return(found);
+}
+
+
+TEST_CASE("a player answers one question at a time, and a late or forged click does nothing")
+{
+	MatchType match({{"t.lua", PROMPTS}});
+	match.Start();
+	PanelType const first = match.Runtime->Panel(0);
+	CHECK(first.Text == "First?");
+	CHECK(first.Answers == std::vector<std::string>{"Aa", "Bb", "Cc"});
+	CHECK(first.Frames == 5);
+	REQUIRE(first.Question != 0);
+
+	CHECK_FALSE(match.Runtime->Press(1, first.Question, 0));
+	CHECK_FALSE(match.Runtime->Press(0, first.Question, 3));
+	CHECK_FALSE(match.Runtime->Press(0, first.Question, -1));
+	CHECK_FALSE(match.Runtime->Press(0, 9999, 0));
+	CHECK(match.Runtime->Press(0, first.Question, 2));
+	CHECK_FALSE(match.Runtime->Press(0, first.Question, 0));
+	CHECK(match.Runtime->Panel(0).Question == 0);
+	match.Frame();
+	CHECK(Lines_With(match, "0 ") == std::vector<std::string>{"0 one c player"});
+
+	PanelType const second = match.Runtime->Panel(0);
+	CHECK(second.Text == "Second?");
+	CHECK(second.Frames == 0);
+	for (int frame = 0; frame < 100; frame++) {
+		match.Frame();
+	}
+	CHECK(match.Runtime->Panel(0).Question == second.Question);
+}
+
+
+TEST_CASE("a question that nobody answers takes its default")
+{
+	MatchType match({{"t.lua", PROMPTS}});
+	match.Start();
+	for (int frame = 0; frame < 4; frame++) {
+		CHECK(match.Runtime->Panel(0).Text == "First?");
+		match.Frame();
+	}
+	match.Frame();
+	match.Frame();
+	CHECK(Lines_With(match, "0 ") == std::vector<std::string>{"0 one b timeout"});
+}
+
+
+TEST_CASE("a computer player answers at random from the game's own numbers")
+{
+	std::set<std::string> seen;
+	for (unsigned seed = 1; seed <= 40; seed++) {
+		MatchType match({{"t.lua", PROMPTS}});
+		MatchType twin({{"t.lua", PROMPTS}});
+		match.Host.Seed = seed;
+		twin.Host.Seed = seed;
+		for (MatchType * const each : {&match, &twin}) {
+			each->Start();
+			each->Frame();
+			each->Frame();
+			each->Frame();
+		}
+		std::vector<std::string> const lines = Lines_With(match, "1 ");
+		REQUIRE(lines.size() == 2);
+		CHECK(lines == Lines_With(twin, "1 "));
+		CHECK(match.Host.Seed == twin.Host.Seed);
+		seen.insert(lines[0]);
+	}
+	CHECK(seen == std::set<std::string>{"1 one a computer", "1 one b computer", "1 one c computer"});
+}
+
+
+TEST_CASE("a computer that takes over a player answers, and a defeated house gets its defaults")
+{
+	MatchType match({{"t.lua", PROMPTS}});
+	match.Start();
+	match.Host.Humans.clear();
+	match.Frame();
+	match.Frame();
+	std::vector<std::string> const lines = Lines_With(match, "0 one");
+	REQUIRE(lines.size() == 1);
+	CHECK(lines[0].ends_with("computer"));
+
+	MatchType lost({{"t.lua", PROMPTS}});
+	lost.Start();
+	CHECK(lost.Runtime->Panel(0).Buttons.size() == 1);
+	lost.Host.Defeated.insert(0);
+	lost.Frame();
+	CHECK(lost.Runtime->Panel(0).Buttons.empty());
+	lost.Frame();
+	lost.Frame();
+	CHECK(Lines_With(lost, "0 ") == std::vector<std::string>{"0 one b defeat", "0 two x defeat"});
+}
+
+
+TEST_CASE("a button works until it is disabled or removed, once per frame")
+{
+	MatchType match({{"t.lua", R"(
+on("match_start", function() game.house(0):add_button("go", { text = "Go" }) end)
+on("button", function(e)
+	state.count = (state.count or 0) + 1
+	print("pressed", state.count)
+	if state.count == 2 then e.house:set_button("go", { text = "Wait", enabled = false }) end
+end)
+on("trigger", function() print(game.house(0):remove_button("go"), game.house(0):remove_button("go")) end)
+)"}});
+	match.Start();
+	int const go = match.Runtime->Panel(0).Buttons.at(0).Number;
+	CHECK(match.Runtime->Press(0, go, 0));
+	CHECK_FALSE(match.Runtime->Press(0, go, 0));
+	CHECK_FALSE(match.Runtime->Press(1, go, 0));
+	match.Frame();
+	CHECK(match.Runtime->Press(0, go, 0));
+	match.Frame();
+	CHECK_FALSE(match.Runtime->Press(0, go, 0));
+	PanelType::ButtonType const expected = {go, "Wait", "", false};
+	CHECK(match.Runtime->Panel(0).Buttons == std::vector<PanelType::ButtonType>{expected});
+	Trigger(match, 1);
+	match.Frame();
+	CHECK(match.Runtime->Panel(0).Buttons.empty());
+	CHECK(match.Host.Lines == std::vector<std::string>{"t.lua: pressed 1", "t.lua: pressed 2", "t.lua: true false"});
+}
+
+
+TEST_CASE("an answer reaches only the script that asked")
+{
+	std::string const ask = "on('match_start', function() game.house(0):ask('q', { text = 'T', answers = { { id = 'a', text = 'A' }, { id = 'b', text = 'B' } } }) end)"
+		" on('answer', function(e) print(e.answer) end)";
+	MatchType match({{"one.lua", ask}, {"two.lua", ask}});
+	match.Start();
+	CHECK(match.Runtime->Press(0, match.Runtime->Panel(0).Question, 0));
+	match.Frame();
+	CHECK(match.Runtime->Press(0, match.Runtime->Panel(0).Question, 1));
+	match.Frame();
+	CHECK(match.Host.Lines == std::vector<std::string>{"one.lua: a", "two.lua: b"});
+}
+
+
+TEST_CASE("wrong options for a question or button are errors")
+{
+	std::string const answers = "answers = { { id = 'a', text = 'A' }, { id = 'b', text = 'B' } }";
+	std::string const house = "local h = game.house(0) ";
+	CHECK(Contains(Run(house + "h:ask('q', { " + answers + " })"), "needs a text"));
+	CHECK(Contains(Run(house + "h:ask('q', { text = 'T' })"), "expected a table"));
+	CHECK(Contains(Run(house + "h:ask('q', { text = 'T', answers = { { id = 'a', text = 'A' } } })"), "at least 2 answers"));
+	CHECK(Contains(Run(house + "h:ask('q', { text = 'T', answers = { { id = 'a', text = 'A' }, { id = 'a', text = 'B' } } })"), "two answers"));
+	CHECK(Contains(Run(house + "h:ask('q', { text = 'T', default = 'z', " + answers + " })"), "not one of the answers"));
+	CHECK(Contains(Run(house + "h:ask('q', { text = 'T', frames = 0, " + answers + " })"), "frames must be"));
+	CHECK(Contains(Run(house + "local list = {} for i = 1, 9 do list[i] = { id = 'a' .. i, text = 'A' } end h:ask('q', { text = 'T', answers = list })"), "at most 8"));
+	CHECK(Contains(Run(house + "h:ask('q', { text = ('x'):rep(501), " + answers + " })"), "text must be 1 to 500"));
+	CHECK(Contains(Run(house + "h:add_button('b', { tip = 'T' })"), "a button needs a text"));
+	CHECK(Contains(Run(house + "h:add_button('b', { text = 'T', enabled = 1 })"), "enabled must be"));
+	CHECK(Contains(Run(house + "h:add_button('b', { text = 'T', target = 'cell' })"), "target"));
+	CHECK(Run(house + "local n = 0 for i = 1, 20 do if h:add_button('b' .. i, { text = 'T' }) then n = n + 1 end end print(n)") == "8");
+	CHECK(Run(house + "local n = 0 for i = 1, 20 do if h:ask('q' .. i, { text = 'T', " + answers + " }) then n = n + 1 end end print(n)") == "9");
+	CHECK(Run(house + "local o = { text = 'T', " + answers + " } print(h:ask('q', o), h:ask('q', o), h:cancel_question('q'), h:cancel_question('q'))") == "true false true false");
+	CHECK(Run("print(game.house(0):set_button('none', { text = 'T' }))") == "false");
+}
+
+
+TEST_CASE("open questions, the time left and buttons survive a save")
+{
+	MatchType match({{"t.lua", PROMPTS}});
+	match.Start();
+	match.Frame();
+	std::vector<std::uint8_t> bytes;
+	match.Runtime->Save(bytes);
+
+	MatchType loaded({{"t.lua", PROMPTS}});
+	std::string error;
+	REQUIRE(loaded.Runtime->Restore(bytes, error));
+	loaded.Host.FrameNumber = match.Host.FrameNumber;
+	loaded.Host.Seed = match.Host.Seed;
+	CHECK(loaded.Runtime->Panel(0) == match.Runtime->Panel(0));
+	match.Host.Lines.clear();
+	for (MatchType * const each : {&match, &loaded}) {
+		int const go = each->Runtime->Panel(0).Buttons.at(0).Number;
+		CHECK(each->Runtime->Press(0, go, 0));
+		for (int frame = 0; frame < 10; frame++) {
+			each->Frame();
+		}
+	}
+	CHECK(loaded.Host.Lines == match.Host.Lines);
+	CHECK(loaded.Runtime->Checksum(64) == match.Runtime->Checksum(64));
+
+	for (std::size_t index = 0; index < bytes.size(); index++) {
+		std::vector<std::uint8_t> damaged = bytes;
+		damaged[index] ^= 0xFF;
+		MatchType victim({{"t.lua", PROMPTS}});
+		victim.Runtime->Restore(damaged, error);
+		victim.Runtime->Panel(0);
+		victim.Runtime->Press(0, 1, 0);
+		victim.Frame();
+	}
+}
+
+
+TEST_CASE("a click on one machine alone reaches the checksum")
+{
+	MatchType first({{"t.lua", PROMPTS}});
+	MatchType second({{"t.lua", PROMPTS}});
+	first.Start();
+	second.Start();
+	CHECK(first.Runtime->Checksum(1) == second.Runtime->Checksum(1));
+	first.Runtime->Press(0, first.Runtime->Panel(0).Question, 0);
+	CHECK(first.Runtime->Checksum(1) != second.Runtime->Checksum(1));
+}
+
+
 // Every build must give this value. A change to the scripts, the runtime or Lua can move it;
 // a value that differs between Win32 and x64 means a match between them goes out of sync.
 TEST_CASE("one match gives the same checksums in every build")
@@ -1028,5 +1262,5 @@ TEST_CASE("one match gives the same checksums in every build")
 		MESSAGE(line);
 	}
 	CHECK(match.Host.Lines.empty());
-	CHECK(result == 9902236299447946083ull);
+	CHECK(result == 3773498160924463148ull);
 }

@@ -306,7 +306,8 @@ TEST_CASE("the inherited events keep their numbers, and the new ones append afte
 	CHECK(EventClass::CHAT_PROOF == 39);
 	CHECK(EventClass::SELECTED == 40);
 	CHECK(EventClass::UNDEPLOY == 41);
-	CHECK(EventClass::LAST_EVENT == 42);
+	CHECK(EventClass::SCRIPT_CLICK == 42);
+	CHECK(EventClass::LAST_EVENT == 43);
 }
 
 
@@ -327,6 +328,8 @@ TEST_CASE("the appended events have their payload sizes and diagnostic names")
 	CHECK(std::string(EventClass::EventNames[EventClass::SELECTED]) == "SELECTED");
 	CHECK(EventClass::EventLength[EventClass::UNDEPLOY] == EventClass::EventLength[EventClass::IDLE]);
 	CHECK(std::string(EventClass::EventNames[EventClass::UNDEPLOY]) == "UNDEPLOY");
+	CHECK_MESSAGE(EventClass::EventLength[EventClass::SCRIPT_CLICK] == 2 * sizeof(int), "SCRIPT_CLICK carries a number and an answer");
+	CHECK(std::string(EventClass::EventNames[EventClass::SCRIPT_CLICK]) == "SCRIPT_CLICK");
 }
 
 

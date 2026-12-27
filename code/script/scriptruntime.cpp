@@ -29,7 +29,7 @@ constexpr int STATE_CHECK_FRAMES = 64;
 constexpr std::size_t RECENT_CALLS = 256;
 constexpr int MAX_INLINE_DEPTH = 8;
 constexpr char SAVE_MAGIC[4] = {'O', 'T', 'S', 'L'};
-constexpr int SAVE_VERSION = 2;
+constexpr int SAVE_VERSION = 3;
 
 constexpr char const * EVENT_NAMES[] = {
 	"match_start",
@@ -41,6 +41,8 @@ constexpr char const * EVENT_NAMES[] = {
 	"captured",
 	"house_defeated",
 	"trigger",
+	"answer",
+	"button",
 };
 static_assert(std::size(EVENT_NAMES) == std::size_t(EventKind::COUNT));
 
@@ -249,15 +251,23 @@ void RuntimeClass::ImplClass::Begin_Change(lua_State * lua, std::string const & 
 	}
 	Charge(lua, 50);
 
-	CallType call;
-	call.Frame = Host.Frame();
-	call.Script = CurrentScript;
-	call.Text = text;
 	lua_Debug activation;
+	int line = 0;
 	if (lua_getstack(lua, 1, &activation) != 0) {
 		lua_getinfo(lua, "l", &activation);
-		call.Line = activation.currentline;
+		line = activation.currentline;
 	}
+	Add_Call(CurrentScript, line, text);
+}
+
+
+void RuntimeClass::ImplClass::Add_Call(int script, int line, std::string const & text)
+{
+	CallType call;
+	call.Frame = Host.Frame();
+	call.Script = script;
+	call.Line = line;
+	call.Text = text;
 
 	HashClass hash(CallHash);
 	hash.Add(std::int64_t(call.Frame));
@@ -547,6 +557,10 @@ void RuntimeClass::ImplClass::Run_Frame(void)
 		return(!StopReason.empty() || (hasrun && FrameUsed >= Limits.FrameInstructions));
 	};
 
+	for (auto & [number, button] : Buttons) {
+		button.IsPressed = false;
+	}
+
 	std::int64_t const frame = Host.Frame();
 	while (!Timers.empty() && Timers.begin()->first.first <= frame && !is_full()) {
 		TimerType const timer = std::move(Timers.begin()->second);
@@ -564,7 +578,7 @@ void RuntimeClass::ImplClass::Run_Frame(void)
 		int next = event.NextHandler;
 		while (next < int(order.size()) && !is_full()) {
 			int const handler = order[next++];
-			if (Is_Runnable(handler)) {
+			if (Is_Runnable(handler) && (event.Script < 0 || event.Script == Handlers[handler].Script)) {
 				Run_Handler(handler, &event, nullptr);
 				hasrun = true;
 			}
@@ -576,6 +590,9 @@ void RuntimeClass::ImplClass::Run_Frame(void)
 		Events.pop_front();
 	}
 
+	if (StopReason.empty()) {
+		Update_Prompts();
+	}
 	Remove_Dead_Data();
 	LastFrameUsed = std::exchange(FrameUsed, 0);
 }
@@ -689,6 +706,7 @@ void RuntimeClass::ImplClass::Save(std::vector<std::uint8_t> & bytes) const
 	for (EventType const & event : Events) {
 		writer.Byte(std::uint8_t(event.Kind));
 		writer.Integer(event.NextHandler);
+		writer.Integer(event.Script);
 		writer.Integer(std::int64_t(event.Fields.size()));
 		for (auto const & [name, field] : event.Fields) {
 			writer.Text(name);
@@ -696,6 +714,7 @@ void RuntimeClass::ImplClass::Save(std::vector<std::uint8_t> & bytes) const
 		}
 	}
 
+	Save_Prompts(writer);
 	writer.Integer(std::int64_t(CallHash));
 	writer.Text(StopReason);
 	bytes = std::move(writer.Bytes);
@@ -784,6 +803,7 @@ bool RuntimeClass::ImplClass::Restore(std::span<std::uint8_t const> bytes, std::
 		}
 		event.Kind = EventKind(kind);
 		event.NextHandler = int(reader.Integer(0, INT_MAX));
+		event.Script = int(reader.Integer(-1, std::int64_t(Scripts.size()) - 1));
 		std::int64_t const fields = reader.Integer(0, 64);
 		for (std::int64_t field = 0; field < fields && reader.Is_Valid(); field++) {
 			std::string name = reader.Text();
@@ -791,6 +811,9 @@ bool RuntimeClass::ImplClass::Restore(std::span<std::uint8_t const> bytes, std::
 		}
 		events.push_back(std::move(event));
 	}
+
+	PromptsType prompts;
+	Load_Prompts(reader, prompts);
 
 	std::uint64_t const callhash = std::uint64_t(reader.Integer());
 	std::string stopreason = reader.Text();
@@ -817,6 +840,9 @@ bool RuntimeClass::ImplClass::Restore(std::span<std::uint8_t const> bytes, std::
 	NextTimer = nexttimer;
 	Timers = std::move(timers);
 	Events = std::move(events);
+	Questions = std::move(prompts.Questions);
+	Buttons = std::move(prompts.Buttons);
+	NextPrompt = prompts.Next;
 	CallHash = callhash;
 	StopReason = std::move(stopreason);
 	Calls.clear();
@@ -877,6 +903,21 @@ void RuntimeClass::Run_Frame(void)
 }
 
 
+bool RuntimeClass::Press(int house, int number, int answer)
+{
+	return(Impl->Press(house, number, answer));
+}
+
+
+/// <summary>
+/// Returns what the house's own player may click. It is empty after the scripts have stopped.
+/// </summary>
+PanelType RuntimeClass::Panel(int house) const
+{
+	return(Impl->Panel(house));
+}
+
+
 std::string const & RuntimeClass::Stop_Reason(void) const
 {
 	return(Impl->StopReason);
@@ -926,6 +967,7 @@ std::vector<std::string> RuntimeClass::Describe_State(void) const
 		Describe_Data(lines, script.Name + " object ", script.ObjectData);
 		Describe_Data(lines, script.Name + " house ", script.HouseData);
 	}
+	Impl->Describe_Prompts(lines);
 	return(lines);
 }
 

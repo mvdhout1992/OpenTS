@@ -114,6 +114,12 @@ The game places the box:
 
 Text wraps at the box's `max-width`, which `gametip.rcss` sets to `360dp`, or at the width of the screen when that is narrower. A line break in the text or an at sign (`@`) starts a new line; [Line breaks in text](/formats/ini-syntax/#line-breaks-in-text) gives the escapes. The pointer passes through the tooltip to whatever is under it.
 
+## Script panel
+
+`scriptpanel.rml` draws the panel at the left edge of the battlefield with the question and buttons that a mod's Lua scripts give the player, and `scriptpanel.rcss` styles it. The panel is on screen only while there is something to click. Clicks beside its boxes go to the map, and it takes no keys.
+
+The boxes are the elements with `class="box"`: `question` holds the text, the answers and the bar with the time left, and `buttons` holds the buttons. A button that cannot be clicked has the class `off`, and an answer that was just clicked has the class `chosen`. A box with more than fits on the screen scrolls.
+
 ## Side style sheets
 
 While a side is the player's, every screen also takes the rules in `side-<name>.rcss`, where `<name>` is the side's name from `[Sides]` in lower case. The sheet is applied after the screen's own style sheets, so its rule wins over a shipped rule with an equally specific selector. A side with no such file keeps the shipped look. The game ships `side-gdi.rcss` and `side-nod.rcss`, which color the objectives screen's text green and red.
@@ -139,6 +145,7 @@ These screens are documents:
 - the in-game options, the abort question and the objectives screen
 - the out-of-sync screen, the [reconnect dialog](/systems/reconnect-dialog/) and the [diplomacy panel](/systems/diplomacy/)
 - the message boxes, and the notices shown while a game saves or loads
+- the [script panel](#script-panel)
 - the tooltips over the sidebar and the tactical view
 
 The score screens, the graphical main menu, the campaign map and the sidebar are drawn by the game's older systems and are not documents. The crash report remains a Windows dialog.

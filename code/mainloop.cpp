@@ -68,6 +68,7 @@
 #include "timer.h"
 #include "tracker.h"
 #include "ui/screens/diplomacy/uidiplomacy.h"
+#include "ui/screens/scriptpanel/uiscriptpanel.h"
 #include "ui/uienginehost.h"
 #include "ui/uishell.h"
 #include "video.h"
@@ -194,6 +195,7 @@ bool InMainLoop = false;
 static void Finish_Decided_Game(void)
 {
 	UI_Diplomacy_Close();
+	UI_Script_Panel_Close();
 	Unlock_Scenario_Input();
 
 	if (Session.Type == GAME_INTERNET && !GameStatisticsPacketSent) {
@@ -316,6 +318,7 @@ bool Main_Loop(void)
 	*/
 	if (SpecialDialog == SDLG_NONE && GameInFocus) {
 		UI_Diplomacy_Update();
+		UI_Script_Panel_Update();
 		UIShell.Tick();
 		Map.Input(input, x, y);
 		if (input) {

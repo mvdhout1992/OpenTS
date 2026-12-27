@@ -726,6 +726,22 @@ void House_Defeated(HouseClass const & house)
 }
 
 
+/// <summary>
+/// Answers a script's question or presses its button for the house.
+/// </summary>
+/// <returns>bool; Did the click still count?</returns>
+bool Press(HouseClass const & house, int number, int answer)
+{
+	return(Runtime != nullptr && Runtime->Press(house.HeapID, number, answer));
+}
+
+
+Script::PanelType Panel(HouseClass const & house)
+{
+	return(Runtime != nullptr ? Runtime->Panel(house.HeapID) : Script::PanelType());
+}
+
+
 bool Is_Running(void)
 {
 	return(Runtime != nullptr);

@@ -62,6 +62,7 @@
 #include "house.h"
 #include "ipxmgr.h"
 #include "language/language.h"
+#include "modscript.h"
 #include "mouse.h"
 #include "nettiming.h"
 #include "overtype.h"
@@ -758,6 +759,15 @@ EventClass::EventClass(int index, unsigned char type, void * ptr, unsigned int s
 }
 
 
+EventClass EventClass::Script_Click(int index, int number, int answer)
+{
+	EventClass event(index, SCRIPT_CLICK);
+	event.Data.ScriptClick.Number = number;
+	event.Data.ScriptClick.Answer = answer;
+	return(event);
+}
+
+
 /***********************************************************************************************
  * EventClass::Execute -- Execute a queued command.                                            *
  *                                                                                             *
@@ -816,6 +826,7 @@ void EventClass::Execute(void)
 		case GRANT_CONTROL: Execute_GRANT_CONTROL(); break;
 		case SELECTED:      Execute_SELECTED(); break;
 		case UNDEPLOY:      Execute_UNDEPLOY(); break;
+		case SCRIPT_CLICK:  Execute_SCRIPT_CLICK(); break;
 		default:            break;
 	}
 }
@@ -1034,6 +1045,13 @@ void EventClass::Execute_UNDEPLOY(void)
 	if (packs_up) {
 		building->Undeploy();
 	}
+}
+
+
+// A click that arrives after its question closed or its button was disabled does nothing.
+void EventClass::Execute_SCRIPT_CLICK(void)
+{
+	ModScript::Press(*Houses[ID], Data.ScriptClick.Number, Data.ScriptClick.Answer);
 }
 
 

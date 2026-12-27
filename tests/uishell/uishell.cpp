@@ -33,6 +33,7 @@
 #include "ui/screens/restate/uirestate.h"
 #include "ui/screens/savegame/uisavegame.h"
 #include "ui/screens/scenario/uiscenario.h"
+#include "ui/screens/scriptpanel/uiscriptpanel.h"
 #include "ui/screens/skirmish/uiskirmish.h"
 #include "ui/screens/sound/uisound.h"
 #include "ui/screens/version/uiversion.h"
@@ -1635,6 +1636,54 @@ TEST_CASE("the diplomacy presenter reports each action once and puts back a disa
 }
 
 
+class RecordingScriptPanelServiceClass : public UIScriptPanelServiceClass
+{
+	public:
+		std::vector<std::string> Calls;
+
+		virtual void Answer(int question, int answer) override { Calls.push_back("answer " + std::to_string(question) + " " + std::to_string(answer)); }
+		virtual void Press(int button) override { Calls.push_back("press " + std::to_string(button)); }
+};
+
+
+UIScriptPanelState Script_Panel_State(void)
+{
+	UIScriptPanelState state;
+	state.Question = 4;
+	state.Text = "Choose <b>your</b> bonus";
+	state.Answers = { { 0, "5000 credits", false }, { 1, "Two Titans", false } };
+	state.Timed = true;
+	state.TimeLeft = 50;
+	state.Buttons = { { 7, "Call squad", "Three infantry", true }, { 9, "Call drop pods", "", false } };
+	return(state);
+}
+
+
+TEST_CASE("the script panel sends only a click that the player can make")
+{
+	RecordingScriptPanelServiceClass service;
+	UIScriptPanelPresenterClass presenter(service);
+	presenter.State = Script_Panel_State();
+
+	Drive(presenter, "answer", 1);
+	Drive(presenter, "press", 7);
+	CHECK((service.Calls == std::vector<std::string>{ "answer 4 1", "press 7" }));
+
+	service.Calls.clear();
+	Drive(presenter, "answer", 2);
+	Drive(presenter, "answer", -1);
+	Drive(presenter, "press", 9);
+	Drive(presenter, "press", 99);
+	presenter.State.Locked = true;
+	Drive(presenter, "answer", 0);
+	presenter.State.Question = 0;
+	presenter.State.Locked = false;
+	Drive(presenter, "answer", 0);
+	CHECK(service.Calls.empty());
+	CHECK(UI_Script_Panel_Tip("<b>1 & 2</b> {{x}}") == "&lt;b&gt;1 &amp; 2&lt;/b&gt; { {x}}");
+}
+
+
 class RecordingRestateServiceClass : public UIRestateServiceClass
 {
 	public:
@@ -2057,6 +2106,75 @@ void Test_Diplomacy_Screen(Rml::Context & context, CountingSystemInterfaceClass 
 	Rml::Element * name = Rml(*view).Document()->QuerySelector("#players .row .c-name");
 	REQUIRE_MESSAGE(name != nullptr, "hidden columns give their width to the name");
 	CHECK_MESSAGE(name->GetClientWidth() >= 340.0f, "hidden columns give their width to the name");
+	view->Release();
+	context.Update();
+}
+
+
+void Test_Script_Panel(Rml::Context & context, CountingSystemInterfaceClass & system)
+{
+	int problems = system.Problems;
+	RecordingScriptPanelServiceClass service;
+	UIScriptPanelPresenterClass presenter(service);
+	presenter.State = Script_Panel_State();
+	std::unique_ptr<UIViewClass> view = UI_Script_Panel_View(presenter);
+	CHECK_MESSAGE(Rml(*view).Prepare(context), "the script panel prepares against the test context");
+	view->Sync();
+	view->Show(false);
+	context.Update();
+	context.Update();
+	context.Render();
+	CHECK_MESSAGE(system.Problems == problems, "the script panel raises no RmlUi warning or error");
+
+	Rml::ElementDocument * document = Rml(*view).Document();
+	Rml::Element * text = document->GetElementById("text");
+	Rml::ElementList answers;
+	Rml::ElementList buttons;
+	document->QuerySelectorAll(answers, "#question button");
+	document->QuerySelectorAll(buttons, "#buttons button");
+	std::erase_if(answers, [](Rml::Element * element) { return(!element->IsVisible(true)); });
+	std::erase_if(buttons, [](Rml::Element * element) { return(!element->IsVisible(true)); });
+	REQUIRE(text != nullptr);
+	REQUIRE(answers.size() == 2);
+	REQUIRE(buttons.size() == 2);
+	CHECK_MESSAGE(text->GetNumChildren() == 1, "markup in a script's text is shown as text");
+	CHECK_MESSAGE(buttons[1]->IsClassSet("off"), "a disabled button looks disabled");
+
+	auto const click = [&](Rml::Element * element) {
+		Rml::Vector2f const at = Center_Of(element);
+		context.ProcessMouseMove((int)at.x, (int)at.y, 0);
+		context.Update();
+		bool const passed = context.ProcessMouseButtonDown(0, 0);
+		context.ProcessMouseButtonUp(0, 0);
+		context.Update();
+		presenter.Drain();
+		return(!passed);
+	};
+	CHECK_MESSAGE(click(answers[1]), "a click on an answer stays with the panel");
+	CHECK_MESSAGE(click(buttons[0]), "a click on a button stays with the panel");
+	CHECK_MESSAGE(click(buttons[1]), "a click on a disabled button stays with the panel");
+	CHECK((service.Calls == std::vector<std::string>{ "answer 4 1", "press 7" }));
+
+	// The clicked button has the focus now, and the keys must still reach the game.
+	for (Rml::Input::KeyIdentifier const key : { Rml::Input::KI_RETURN, Rml::Input::KI_SPACE, Rml::Input::KI_TAB, Rml::Input::KI_ESCAPE, Rml::Input::KI_UP, Rml::Input::KI_A }) {
+		CHECK_MESSAGE(context.ProcessKeyDown(key, 0), "the panel takes no keys");
+		context.ProcessKeyUp(key, 0);
+	}
+	presenter.Drain();
+	CHECK_MESSAGE(service.Calls.size() == 2, "a key does not click a button again");
+
+	context.ProcessMouseMove(context.GetDimensions().x - 20, 20, 0);
+	context.Update();
+	CHECK_MESSAGE(context.ProcessMouseButtonDown(0, 0), "a click beside the panel goes to the map");
+	context.ProcessMouseButtonUp(0, 0);
+
+	presenter.State.Question = 0;
+	view->Sync();
+	context.Update();
+	context.Update();
+	CHECK_MESSAGE(!document->GetElementById("question")->IsVisible(true), "the question goes when it is answered");
+	CHECK_MESSAGE(document->GetElementById("buttons")->IsVisible(true), "the buttons stay");
+
 	view->Release();
 	context.Update();
 }
@@ -5511,6 +5629,7 @@ TEST_CASE_FIXTURE(DocumentFixture, "the reconnect screen")
 TEST_CASE_FIXTURE(DocumentFixture, "the diplomacy screen")
 {
 	Test_Diplomacy_Screen(*context, system);
+	Test_Script_Panel(*context, system);
 }
 
 

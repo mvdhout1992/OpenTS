@@ -63,6 +63,7 @@ unsigned char EventClass::EventLength[EventClass::LAST_EVENT] = {
 	size_of(EventClass, Data.ChatProof),             // CHAT_PROOF
 	size_of(EventClass, Data.Target),                // SELECTED
 	size_of(EventClass, Data.Target),                // UNDEPLOY
+	size_of(EventClass, Data.ScriptClick),           // SCRIPT_CLICK
 };
 
 char const * EventClass::EventNames[EventClass::LAST_EVENT] = {
@@ -108,4 +109,5 @@ char const * EventClass::EventNames[EventClass::LAST_EVENT] = {
 	"CHAT_PROOF",
 	"SELECTED",
 	"UNDEPLOY",
+	"SCRIPT_CLICK",
 };

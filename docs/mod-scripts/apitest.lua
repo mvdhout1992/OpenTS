@@ -187,6 +187,24 @@ test("effects", function()
   return dark
 end)
 
+on("answer", function(e)
+  state.answer = e.answer
+  state.by = e.by
+end)
+
+test("question and button", function()
+  state.answer = nil
+  local asked = foe():ask("pick", { text = "Pick one", answers = { { id = "a", text = "A" }, { id = "b", text = "B" } } })
+  local added = me():add_button("test", { text = "API test button", tip = "It does nothing" })
+  local changed = me():set_button("test", { text = "Disabled", enabled = false })
+  return all { order = { "asked", "added", "changed" }, asked = asked, added = added, changed = changed }
+end)
+
+test("computer answer", function()
+  return all { order = { "answer", "by", "removed" }, answer = state.answer == "a" or state.answer == "b",
+    by = state.by == "computer", removed = me():remove_button("test") }
+end)
+
 test("defeat", function()
   return foe():defeat()
 end)

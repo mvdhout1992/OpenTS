@@ -40,6 +40,8 @@ namespace Script
 		CAPTURED,
 		HOUSE_DEFEATED,
 		TRIGGER,
+		ANSWER,
+		BUTTON,
 
 		COUNT
 	};
@@ -54,6 +56,37 @@ namespace Script
 		// The first handler that has not run yet. It is above zero only for an event that the
 		// frame limit interrupted.
 		int NextHandler = 0;
+
+		// Only this script's handlers run, or every script's when it is below zero.
+		int Script = -1;
+	};
+
+	// What one player can click: the open question and the player's buttons. The numbers name
+	// them in RuntimeClass::Press.
+	struct PanelType
+	{
+		struct ButtonType
+		{
+			int Number = 0;
+			std::string Text;
+			std::string Tip;
+			bool IsEnabled = true;
+
+			bool operator==(ButtonType const &) const = default;
+		};
+
+		// Zero when no question is open.
+		int Question = 0;
+		std::string Text;
+		std::vector<std::string> Answers;
+
+		// Both are zero for a question without a time limit.
+		int Frames = 0;
+		int FramesLeft = 0;
+
+		std::vector<ButtonType> Buttons;
+
+		bool operator==(PanelType const &) const = default;
 	};
 
 	struct SourceType
@@ -97,6 +130,10 @@ namespace Script
 
 			int Before_Damage(int target, int source, int amount, std::string const & warhead);
 			void Run_Frame(void);
+
+			// Every machine must make the same calls to Press in the same frame.
+			bool Press(int house, int number, int answer);
+			PanelType Panel(int house) const;
 
 			// Empty while the scripts can run. After that no script runs again. The checksum
 			// covers it, so a machine whose scripts stopped alone goes out of sync at once.

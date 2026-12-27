@@ -29,6 +29,11 @@ class TechnoClass;
 class TriggerClass;
 class WarheadTypeClass;
 
+namespace Script
+{
+	struct PanelType;
+}
+
 namespace StateHash
 {
 	struct Part;
@@ -59,6 +64,11 @@ namespace ModScript
 	void Captured(BuildingClass const & building, HouseClass const & oldhouse);
 	void Triggered(TriggerClass const & trigger, ObjectClass const * object, Cell const & cell);
 	void House_Defeated(HouseClass const & house);
+
+	// The local machine draws what Panel returns and sends each click as a SCRIPT_CLICK event,
+	// which calls Press on every machine.
+	bool Press(HouseClass const & house, int number, int answer);
+	Script::PanelType Panel(HouseClass const & house);
 
 	bool Is_Running(void);
 	unsigned int Checksum(void);

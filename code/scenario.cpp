@@ -169,6 +169,7 @@
 #include "tube.h"
 #include "tutorial.h"
 #include "ui/screens/diplomacy/uidiplomacy.h"
+#include "ui/screens/scriptpanel/uiscriptpanel.h"
 #include "ui/uishell.h"
 #include "uitooltip.h"
 #include "unit.h"
@@ -1098,6 +1099,7 @@ void Clear_Scenario(void)
 	StateHash::Clear_Start();
 	ModScript::Clear();
 	UI_Diplomacy_Close();
+	UI_Script_Panel_Close();
 
 	int index;
 

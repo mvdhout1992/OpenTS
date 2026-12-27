@@ -1002,6 +1002,7 @@ void Create_Types(lua_State * lua)
 {
 	Create_Handle_Type(lua, OBJECT_TYPE, OBJECT_METHODS, OBJECT_FIELDS);
 	Create_Handle_Type(lua, HOUSE_TYPE, HOUSE_METHODS, HOUSE_FIELDS);
+	Add_Prompts(lua);
 	Set_Newindex(lua, OBJECT_TYPE, Object_Newindex);
 	Set_Newindex(lua, HOUSE_TYPE, House_Newindex);
 	Create_Handle_Type(lua, SUBSCRIPTION_TYPE, SUBSCRIPTION_METHODS);

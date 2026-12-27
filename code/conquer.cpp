@@ -122,6 +122,7 @@
 #include "tactical.h"
 #include "theme.h"
 #include "ui/screens/diplomacy/uidiplomacy.h"
+#include "ui/screens/scriptpanel/uiscriptpanel.h"
 #include "uitooltip.h"
 #include "unittype.h"
 #include "voc.h"
@@ -210,6 +211,7 @@ void Ingame_Menu_Dialog(void)
 		}
 
 		UI_Diplomacy_Close();
+		UI_Script_Panel_Close();
 		Pause_Scenario();
 
 

@@ -74,6 +74,48 @@ namespace Script
 				std::string Text;
 			};
 
+			struct AnswerType
+			{
+				std::string ID;
+				std::string Text;
+			};
+
+			// Only the first question of each house is open. The rest wait for it.
+			struct QuestionType
+			{
+				int Script = 0;
+				int House = 0;
+				std::string ID;
+				std::string Text;
+				std::vector<AnswerType> Answers;
+				int Default = 0;
+
+				// The time limit, or zero, and the frame it ends in, which is zero until the
+				// question opens.
+				int Frames = 0;
+				std::int64_t Due = 0;
+			};
+
+			struct ButtonType
+			{
+				int Script = 0;
+				int House = 0;
+				std::string ID;
+				std::string Text;
+				std::string Tip;
+				bool IsEnabled = true;
+
+				// Set until the next frame, so that a player cannot fill the event queue.
+				bool IsPressed = false;
+			};
+
+			struct PromptsType
+			{
+				int Next = 1;
+				std::map<int, QuestionType> Questions;
+				std::map<int, ButtonType> Buttons;
+			};
+
 			struct ModifiersType
 			{
 				std::int64_t Add = 0;
@@ -95,6 +137,9 @@ namespace Script
 			bool Restore(std::span<std::uint8_t const> bytes, std::string & error);
 			std::uint32_t Checksum(int frame) const;
 			void Stop(std::string const & reason);
+			bool Press(int house, int number, int answer);
+			PanelType Panel(int house) const;
+			void Describe_Prompts(std::vector<std::string> & lines) const;
 
 			// Counts work that the instruction hook does not see. Raises a Lua error at the limit.
 			void Charge(lua_State * lua, std::int64_t instructions);
@@ -117,6 +162,11 @@ namespace Script
 			std::map<TimerKey, TimerType> Timers;
 			std::int64_t NextTimer = 1;
 			int StateCount = 0;
+
+			// By number, which also gives the order in which they were made.
+			std::map<int, QuestionType> Questions;
+			std::map<int, ButtonType> Buttons;
+			int NextPrompt = 1;
 
 			bool IsLoading = false;
 			int CurrentScript = -1;
@@ -144,6 +194,11 @@ namespace Script
 			bool Is_Runnable(int handler) const;
 			void Remove_Data(TablePtr const & table);
 			void Remove_Dead_Data(void);
+			void Add_Call(int script, int line, std::string const & text);
+			void Answer(int number, int answer, char const * by);
+			void Update_Prompts(void);
+			void Save_Prompts(WriterClass & writer) const;
+			void Load_Prompts(ReaderClass & reader, PromptsType & prompts) const;
 			std::string Busiest_Script(void) const;
 	};
 
@@ -176,4 +231,7 @@ namespace Script
 	void Push_Globals(lua_State * lua, int script);
 	void Add_Libraries(lua_State * lua);
 	void Add_Api(lua_State * lua, int script);
+
+	// Adds the house methods for questions and buttons.
+	void Add_Prompts(lua_State * lua);
 }

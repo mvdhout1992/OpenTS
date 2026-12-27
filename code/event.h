@@ -116,6 +116,7 @@ class EventClass
 			CHAT_PROOF,			// A chat line's fingerprint. Reserved: nothing sends it, and executing it changes nothing.
 			SELECTED,			// The owner selected the object, which springs its tag's "selected by player" event.
 			UNDEPLOY,			// Undeploy a building.
+			SCRIPT_CLICK,		// Answer a script's question or press a script's button.
 
 			LAST_EVENT,			// one past the last event
 		};
@@ -264,6 +265,11 @@ class EventClass
 				unsigned char Digest[16];
 			} ChatProof;
 
+			struct {
+				int			Number;		// The question or button, as the scripts number them.
+				int			Answer;		// The chosen answer; zero for a button.
+			} ScriptClick;
+
 		} Data;
 
 		//-------------- Constructors ---------------------
@@ -285,6 +291,7 @@ class EventClass
 		EventClass(int index, unsigned char type, int id, Cell const & cell);
 		EventClass(int index, AnimType anim, HousesType owner, Coord const & coord);
 		EventClass(int index, unsigned char type, void *ptr, unsigned int size);
+		static EventClass Script_Click(int index, int number, int answer);
 
 		// Why a received event was refused; each value has a log name in event.cpp.
 		enum class RejectReason : unsigned int {
@@ -388,5 +395,6 @@ class EventClass
 		void Execute_GRANT_CONTROL(void);
 		void Execute_SELECTED(void);
 		void Execute_UNDEPLOY(void);
+		void Execute_SCRIPT_CLICK(void);
 };
 #pragma pack(pop)
