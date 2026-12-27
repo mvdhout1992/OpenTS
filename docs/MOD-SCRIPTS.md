@@ -4,13 +4,14 @@ The manual explains how to write Lua scripts for a mod:
 
 | Page | What it covers |
 | --- | --- |
-| [SCRIPTS.INI](../manual/content/formats/scripts-ini.md) | Installing scripts, and your own values in the rules |
+| [SCRIPTS.INI](../manual/content/formats/scripts-ini.md) | Installing scripts, scripts inside a map, and your own values in the rules |
 | [Lua scripts](../manual/content/systems/lua-scripts.md) | How scripts run, keeping data, limits, finding a desync |
 | [Lua events](../manual/content/systems/lua-events.md) | What scripts can react to, change or refuse, and areas |
 | [Lua questions and buttons](../manual/content/systems/lua-questions-and-buttons.md) | Asking a player something |
 | [Lua functions](../manual/content/systems/lua-functions.md) | Every function |
 
-`mod-scripts` holds example scripts and the `SCRIPTS.INI` that lists them:
+`mod-scripts` holds `addtomap.py`, which puts a script into a map file, example scripts, and the
+`SCRIPTS.INI` that lists them:
 
 | Script | What it shows |
 | --- | --- |

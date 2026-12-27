@@ -7,11 +7,12 @@
  * See LICENSE.md for applicable additional terms and warranty disclaimers.
  ******************************************************************************/
 
-// Connects a mod's Lua scripts (code/script) to the game: which files run, what the game
+// Connects the Lua scripts (code/script) of a mod or a map to the game: which files run, what the game
 // tells them, and what they add to saves, checksums and the out-of-sync report.
 //
-// A mod lists its scripts in SCRIPTS.INI. Without that file every function here does nothing
-// and the frame checksum is the one that a game without scripts has.
+// A mod lists its scripts in SCRIPTS.INI, and a map can hold scripts of its own. Without either,
+// every function here does nothing and the frame checksum is the one that a game without
+// scripts has.
 
 #pragma once
 
@@ -46,7 +47,8 @@ namespace StateHash
 
 namespace ModScript
 {
-	// Remembers which optional scripts the map asks for in its [MapScripts] section.
+	// Remembers which scripts the map asks for in its [MapScripts] section, and reads those that
+	// the map holds itself.
 	void Read_Map(CCINIClass const & ini);
 
 	// Collects the Lua.* keys of the types in one rules file or map. A later file wins.

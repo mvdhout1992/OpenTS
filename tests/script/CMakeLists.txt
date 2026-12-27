@@ -7,6 +7,7 @@ opents_add_test(ScriptTest
     ENGINE
         script/scriptapi.cpp
         script/scriptlib.cpp
+        script/scriptmap.cpp
         script/scriptprompt.cpp
         script/scriptruntime.cpp
         script/scriptvalue.cpp

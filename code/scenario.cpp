@@ -494,7 +494,7 @@ bool Start_Scenario(char const * name, bool briefing, CampaignType campaign)
 	std::string scripterror;
 	if (!ModScript::Start(scripterror)) {
 		DebugString("Error - scripts: %s\n", scripterror.c_str());
-		WWMessageBox().Process(("The mod's scripts can't run: " + scripterror).c_str(), TXT_OK);
+		WWMessageBox().Process(("The scripts can't run: " + scripterror).c_str(), TXT_OK);
 		return(false);
 	}
 

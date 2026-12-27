@@ -15,6 +15,7 @@
 // Needs no game data.
 
 #include "script/scriptbind.h"
+#include "script/scriptmap.h"
 #include "script/scriptruntime.h"
 
 #include "doctest/doctest.h"
@@ -429,6 +430,7 @@ TEST_CASE("table.sort keeps the order of equal values and leaves the list alone 
 	CHECK(Run("local t = { 'b', 'a', 'B' } table.sort(t) print(table.concat(t))") == "Bab");
 	CHECK(Contains(Run("table.sort({ 1, 'a' })"), "attempt to compare"));
 	CHECK(Contains(Run("table.sort({ 1, 2 }, 5)"), "function expected"));
+	CHECK(Contains(Run("table.insert(setmetatable({}, { __len = function() return math.maxinteger end }), 1, 2)"), "ran too long"));
 	CHECK(Contains(Run("table.sort(setmetatable({}, { __len = function() return math.maxinteger end }))"), "too long"));
 
 	// Lists of every length up to 70 and one long list, with many equal keys.
@@ -1552,6 +1554,29 @@ TEST_CASE("a click on one machine alone reaches the checksum")
 
 // Every build must give this value. A change to the scripts, the runtime or Lua can move it;
 // a value that differs between Win32 and x64 means a match between them goes out of sync.
+TEST_CASE("a script in a map is put together by its line numbers")
+{
+	std::string text;
+	std::string error;
+	REQUIRE(Join_Map_Lines({{"10", "end)"}, {"2", "print('two')"}, {"1", "on('match_start', function()"}, {"4", "error('four')"}}, text, error));
+	CHECK(text == "on('match_start', function()\nprint('two')\n\nerror('four')\n\n\n\n\n\nend)\n");
+
+	MatchType match({{"map.lua", text}});
+	match.Start();
+	CHECK(match.Host.Has_Line("map.lua: two"));
+	CHECK(match.Host.Has_Line("map.lua:4: four"));
+
+	for (char const * const name : {"0", "-1", "x", "1x", "", " 1", "100001", "99999999999"}) {
+		CHECK_FALSE(Join_Map_Lines({{name, "x = 1"}}, text, error));
+		CHECK(Contains(error, "is not a line number"));
+	}
+	CHECK_FALSE(Join_Map_Lines({{"1", "x = 1"}, {"01", "x = 2"}}, text, error));
+	CHECK(error == "line 1 is there twice");
+	CHECK_FALSE(Join_Map_Lines({{"1", std::string(MAX_SCRIPT_SIZE + 1, ' ')}}, text, error));
+	CHECK(error == "the script is larger than 1 MB");
+}
+
+
 TEST_CASE("one match gives the same checksums in every build")
 {
 	MatchType match({{"busy.lua", BUSY}});

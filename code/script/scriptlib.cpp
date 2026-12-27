@@ -63,7 +63,7 @@ int Charged_By_Length(lua_State * lua)
 {
 	std::int64_t cost = 1;
 	if (lua_istable(lua, 1) || Test_State(lua, 1) != nullptr) {
-		cost += luaL_len(lua, 1);
+		cost += std::min<lua_Integer>(luaL_len(lua, 1), 1000000000);
 	}
 	Charge(lua, cost);
 	return(FUNCTION(lua));

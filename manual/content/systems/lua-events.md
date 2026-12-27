@@ -76,7 +76,7 @@ When one house allies with another, only that side has made the alliance, so `al
 
 Every event except those that start with `before_` is handled after the frame's game logic. An event that a script causes is handled in the next frame.
 
-`on(event, handler, { priority = 1 })` returns a subscription with `:off()` and `:resume()`. Handlers with a higher priority run first. Equal priorities run in the order of `SCRIPTS.INI`, then in the order they were registered.
+`on(event, handler, { priority = 1 })` returns a subscription with `:off()` and `:resume()`. Handlers with a higher priority run first. Equal priorities run in the order of `SCRIPTS.INI`, then the scripts inside the map, and within a script in the order they were registered.
 
 ## Changing damage
 

@@ -47,6 +47,7 @@
 #include "mission.hh"
 #include "radio.hh"
 
+#include "script/scriptmap.h"
 #include "script/scriptruntime.h"
 
 #include <algorithm>
@@ -64,7 +65,6 @@ namespace {
 constexpr char const * LIST_FILE = "SCRIPTS.INI";
 constexpr char const * ALWAYS_SECTION = "Scripts";
 constexpr char const * MAP_SECTION = "MapScripts";
-constexpr int MAX_FILE_SIZE = 1024 * 1024;
 constexpr int MAX_RULES_TEXTS = 1000000;
 
 using LuaApi::Find_House;
@@ -371,6 +371,10 @@ std::unique_ptr<Script::RuntimeClass> Runtime;
 // The scripts the map asks for, and then the files that run, in order.
 std::vector<std::string> MapRequests;
 std::vector<std::string> FileNames;
+
+// The scripts that the map file itself holds, by name, and why the first bad one cannot run.
+std::map<std::string, std::string> MapTexts;
+std::string MapError;
 bool IsStopShown = false;
 
 // The rules keys that only scripts read, by lower-case section and key.
@@ -416,13 +420,19 @@ bool Read_Source(std::string const & name, Script::SourceType & source, std::str
 		error = "\"" + name + "\" is not a script file name";
 		return(false);
 	}
+	auto const held = MapTexts.find(name);
+	if (held != MapTexts.end()) {
+		source.Name = name;
+		source.Text = held->second;
+		return(true);
+	}
 	CCFileClass file(name.c_str());
 	if (!file.Is_Available()) {
 		error = name + " is missing";
 		return(false);
 	}
 	int const size = file.Size();
-	if (size < 0 || size > MAX_FILE_SIZE) {
+	if (size < 0 || size > Script::MAX_SCRIPT_SIZE) {
 		error = name + " is larger than 1 MB";
 		return(false);
 	}
@@ -524,6 +534,29 @@ Script::EventType Make_Event(Script::EventKind kind)
 void Read_Map(CCINIClass const & ini)
 {
 	MapRequests = Read_List(ini, MAP_SECTION);
+	MapTexts.clear();
+	MapError.clear();
+	for (int index = 0; index < ini.Entry_Count(MAP_SECTION); index++) {
+		// Section names are case-sensitive, so the map's own spelling finds the section.
+		std::string const section = ini.Get_String(MAP_SECTION, ini.Get_Entry(MAP_SECTION, index));
+		int const count = ini.Entry_Count(section.c_str());
+		if (count == 0) {
+			continue;
+		}
+		std::vector<std::pair<std::string, std::string>> entries;
+		for (int line = 0; line < count; line++) {
+			char const * const entry = ini.Get_Entry(section.c_str(), line);
+			entries.emplace_back(entry, ini.Get_String(section.c_str(), entry));
+		}
+		std::string text;
+		std::string error;
+		if (!Script::Join_Map_Lines(entries, text, error)) {
+			MapError = "the map's script " + section + " can't be read: " + error;
+			return;
+		}
+		DebugString("Lua: the map holds the script %s (%d bytes)\n", section.c_str(), int(text.size()));
+		MapTexts[Lower(section)] = std::move(text);
+	}
 }
 
 
@@ -543,14 +576,18 @@ std::string const * Find_Rules_Key(char const * section, char const * key)
 
 
 /// <summary>
-/// Loads the mod's scripts for a new game and queues match_start. Every machine must load the
-/// same files; the start state checksum covers them.
+/// Loads the scripts of the mod and the map for a new game and queues match_start. Every machine
+/// must load the same scripts; the start state checksum covers them.
 /// </summary>
 /// <param name="error">Receives the reason when a script is missing or does not load.</param>
-/// <returns>bool; Can the game start? This is true when the mod has no scripts.</returns>
+/// <returns>bool; Can the game start? This is true when there are no scripts.</returns>
 bool Start(std::string & error)
 {
 	FileNames.clear();
+	if (!MapError.empty()) {
+		error = MapError;
+		return(false);
+	}
 
 	std::vector<std::string> optional;
 	CCFileClass file(LIST_FILE);
@@ -561,15 +598,25 @@ bool Start(std::string & error)
 		optional = Read_List(ini, MAP_SECTION);
 	}
 	for (std::string const & name : MapRequests) {
-		if (std::find(optional.begin(), optional.end(), name) == optional.end()) {
-			error = "the map needs the script " + name + ", which is not in [MapScripts] of SCRIPTS.INI";
+		if (MapTexts.contains(name)) {
+			if (std::find(FileNames.begin(), FileNames.end(), name) != FileNames.end()) {
+				error = "the map and the mod both have a script named " + name;
+				return(false);
+			}
+		} else if (std::find(optional.begin(), optional.end(), name) == optional.end()) {
+			error = "the map needs the script " + name + ", which is neither in the map nor in [MapScripts] of SCRIPTS.INI";
 			return(false);
 		}
 	}
 
-	// The mod's order decides, not the map's.
+	// The mod's order decides for its own scripts; the scripts that the map holds follow them.
 	for (std::string const & name : optional) {
-		if (std::find(MapRequests.begin(), MapRequests.end(), name) != MapRequests.end()) {
+		if (!MapTexts.contains(name) && std::find(MapRequests.begin(), MapRequests.end(), name) != MapRequests.end()) {
+			FileNames.push_back(name);
+		}
+	}
+	for (std::string const & name : MapRequests) {
+		if (MapTexts.contains(name)) {
 			FileNames.push_back(name);
 		}
 	}
@@ -588,6 +635,8 @@ void Clear(void)
 {
 	Runtime.reset();
 	MapRequests.clear();
+	MapTexts.clear();
+	MapError.clear();
 	FileNames.clear();
 	RulesKeys.clear();
 	IsStopShown = false;
@@ -595,8 +644,8 @@ void Clear(void)
 
 
 /// <summary>
-/// Saves the scripts' data, or loads the save's scripts and puts their data back. A load
-/// fails when a script file is missing or has changed since the save.
+/// Saves the scripts' data and the map's own scripts, or loads the save's scripts and puts their
+/// data back. A load fails when a script file is missing or has changed since the save.
 /// </summary>
 bool Serialize(SaveStreamClass & stream)
 {
@@ -611,9 +660,18 @@ bool Serialize(SaveStreamClass & stream)
 		return(false);
 	}
 	FileNames.resize(std::size_t(count));
+	std::map<std::string, std::string> held;
 	for (std::string & name : FileNames) {
 		stream.Serialize(name);
+		bool isheld = stream.Is_Saving() && MapTexts.contains(name);
+		stream.Serialize(isheld);
+		if (isheld) {
+			std::string text = stream.Is_Saving() ? MapTexts[name] : std::string();
+			stream.Serialize(text);
+			held[name] = std::move(text);
+		}
 	}
+	MapTexts = std::move(held);
 	stream.Serialize(bytes);
 	if (!Serialize_Rules_Keys(stream) || stream.Was_Error()) {
 		return(false);
@@ -639,7 +697,7 @@ void Run_Frame(void)
 	Runtime->Run_Frame();
 	if (!Runtime->Stop_Reason().empty() && !IsStopShown) {
 		IsStopShown = true;
-		Show_Message("The mod's scripts stopped: " + Runtime->Stop_Reason());
+		Show_Message("The scripts stopped: " + Runtime->Stop_Reason());
 	}
 }
 

@@ -1,6 +1,6 @@
 ---
 title: Lua scripts
-summary: "How a mod's scripts run, what they can remember, and what stops them."
+summary: "How the scripts of a mod or map run, what they can remember, and what stops them."
 category: maps-scenarios
 keys: []
 related:
@@ -16,7 +16,7 @@ related:
     id: network-synchronization
 ---
 
-A mod can change a match with Lua scripts, which the mod lists in [`SCRIPTS.INI`](/formats/scripts-ini/). Every machine in a network game runs the same scripts in the same order, so a script changes the game for everyone at once.
+A mod or a map can change a match with Lua scripts. A mod lists its scripts in [`SCRIPTS.INI`](/formats/scripts-ini/), and a map can [hold its own](/formats/scripts-ini/#scripts-inside-a-map). Every machine in a network game runs the same scripts in the same order, so a script changes the game for everyone at once.
 
 ## Writing a script
 
