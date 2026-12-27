@@ -14,18 +14,21 @@
 #include "luaapi.h"
 
 #include "_map.h"
+#include "aircraft.h"
 #include "building.h"
 #include "builtype.h"
 #include "cell.h"
 #include "foot.h"
 #include "globals.h"
 #include "house.h"
+#include "infantry.h"
 #include "mission.h"
 #include "modscript.h"
 #include "mouse.h"
 #include "team.h"
 #include "techno.h"
 #include "techtype.h"
+#include "tiberium.h"
 #include "unit.h"
 
 #include "mission.hh"
@@ -310,6 +313,136 @@ int Unit_Flash(lua_State * lua)
 }
 
 
+// The height above the ground or bridge, in levels of the map.
+int Unit_Altitude(lua_State * lua)
+{
+	lua_pushinteger(lua, Check_Techno(lua, 1)->HeightAGL / LEVEL_LEPTON_H);
+	return(1);
+}
+
+
+int Unit_In_Air(lua_State * lua)
+{
+	TechnoClass const * const techno = Check_Techno(lua, 1);
+	LayerType const layer = techno->In_Which_Layer();
+	return(Push_Result(lua, !techno->IsInLimbo && (layer == LAYER_AIR || layer == LAYER_TOP)));
+}
+
+
+// The distance in cells to another object or to a cell.
+int Unit_Distance(lua_State * lua)
+{
+	Coord goal;
+	if (luaL_testudata(lua, 2, Script::OBJECT_TYPE) != nullptr) {
+		goal = Check_Techno(lua, 2)->Center_Coord();
+	} else {
+		goal = Map[Check_Cell(lua, 2)].Center_Coord();
+	}
+	lua_pushinteger(lua, Check_Techno(lua, 1)->Distance(goal) / CELL_LEPTON);
+	return(1);
+}
+
+
+int Unit_Fear(lua_State * lua)
+{
+	TechnoClass const * const techno = Check_Techno(lua, 1);
+	if (techno->RTTI == RTTI_INFANTRY) {
+		lua_pushinteger(lua, static_cast<InfantryClass const *>(techno)->Fear);
+	} else {
+		lua_pushnil(lua);
+	}
+	return(1);
+}
+
+
+int Unit_Set_Fear(lua_State * lua)
+{
+	int const fear = Check_Range(lua, 2, FEAR_NONE, FEAR_MAXIMUM);
+	TechnoClass * const techno = Check_Techno(lua, 1);
+	Begin_Change(lua, "set_fear", {techno->Fetch_ID(), fear});
+	if (techno->RTTI != RTTI_INFANTRY) {
+		return(Push_Result(lua, false));
+	}
+	static_cast<InfantryClass *>(techno)->Fear = FearType(fear);
+	return(Push_Result(lua, true));
+}
+
+
+int Unit_Is_Prone(lua_State * lua)
+{
+	TechnoClass const * const techno = Check_Techno(lua, 1);
+	return(Push_Result(lua, techno->RTTI == RTTI_INFANTRY && static_cast<InfantryClass const *>(techno)->IsProne));
+}
+
+
+int Unit_Is_Moving(lua_State * lua)
+{
+	FootClass const * const foot = Check_Foot(lua, 1);
+	return(Push_Result(lua, !foot->IsInLimbo && foot->Locomotion != nullptr && foot->Locomotion->Is_Moving()));
+}
+
+
+int Unit_Crash(lua_State * lua)
+{
+	TechnoClass * const techno = Check_Techno(lua, 1);
+	Begin_Change(lua, "crash", {techno->Fetch_ID()});
+	return(Push_Result(lua, techno->RTTI == RTTI_AIRCRAFT && !techno->IsInLimbo && static_cast<AircraftClass *>(techno)->Crash(nullptr)));
+}
+
+
+// Drops one passenger from an aircraft in flight.
+int Unit_Paradrop(lua_State * lua)
+{
+	TechnoClass * const techno = Check_Techno(lua, 1);
+	Begin_Change(lua, "paradrop", {techno->Fetch_ID()});
+	int const count = techno->Cargo.How_Many();
+	if (techno->RTTI != RTTI_AIRCRAFT || techno->IsInLimbo || count == 0 || techno->HeightAGL < LEVEL_LEPTON_H
+			|| techno->Cargo.Attached_Object()->RTTI != RTTI_INFANTRY) {
+		return(Push_Result(lua, false));
+	}
+	static_cast<AircraftClass *>(techno)->Paradrop_Cargo();
+	return(Push_Result(lua, techno->Cargo.How_Many() < count));
+}
+
+
+// The Tiberium on board or in the building, by name.
+int Unit_Tiberium(lua_State * lua)
+{
+	StorageClass const & storage = Check_Techno(lua, 1)->Storage;
+	lua_newtable(lua);
+	for (int index = 0; index < Tiberiums.Count(); index++) {
+		int const amount = storage.Get_Amount(index);
+		if (amount > 0) {
+			lua_pushinteger(lua, amount);
+			lua_setfield(lua, -2, Tiberiums[index]->Name());
+		}
+	}
+	return(1);
+}
+
+
+int Unit_Tiberium_Value(lua_State * lua)
+{
+	lua_pushinteger(lua, Check_Techno(lua, 1)->Storage.Get_Total_Value());
+	return(1);
+}
+
+
+// A building's Tiberium belongs to the house's own total, so only units can be emptied.
+int Unit_Empty_Tiberium(lua_State * lua)
+{
+	FootClass * const foot = Check_Foot(lua, 1);
+	Begin_Change(lua, "empty_tiberium", {foot->Fetch_ID()});
+	int const amount = foot->Storage.Get_Total_Amount();
+	for (int slot = foot->Storage.First_Used_Slot(); slot != -1; slot = foot->Storage.First_Used_Slot()) {
+		foot->Storage.Decrease_Amount(foot->Storage.Get_Amount(slot), slot);
+	}
+	foot->Mark(MARK_CHANGE);
+	lua_pushinteger(lua, amount);
+	return(1);
+}
+
+
 int Unit_Stun(lua_State * lua)
 {
 	int const frames = Check_Range(lua, 2, 1, 100000);
@@ -359,6 +492,19 @@ void Clear_Orders(FootClass & foot)
 
 
 // The same steps as a player's stop order.
+int Unit_Turn(lua_State * lua)
+{
+	int const facing = Check_Range(lua, 2, 0, 7);
+	FootClass * const foot = Check_Foot(lua, 1);
+	Begin_Change(lua, "turn", {foot->Fetch_ID(), facing});
+	if (!Can_Take_Orders(*foot) || foot->Locomotion == nullptr || foot->Locomotion->Is_Moving()) {
+		return(Push_Result(lua, false));
+	}
+	foot->Locomotion->Do_Turn(DirType(Dir256(facing << 5)));
+	return(Push_Result(lua, true));
+}
+
+
 int Unit_Stop(lua_State * lua)
 {
 	FootClass * const foot = Check_Foot(lua, 1);
@@ -533,30 +679,40 @@ int Unit_Teleport(lua_State * lua)
 
 constexpr luaL_Reg METHODS[] = {
 	{"add_waypoint", Unit_Add_Waypoint},
+	{"altitude", Unit_Altitude},
 	{"ammo", Unit_Ammo},
 	{"armor", Unit_Armor},
 	{"can_deploy", Unit_Can_Deploy},
 	{"can_reach", Unit_Can_Reach},
 	{"clear_route", Unit_Clear_Route},
 	{"cloak", Unit_Cloak},
+	{"crash", Unit_Crash},
 	{"deploy", Unit_Deploy},
 	{"destination", Unit_Destination},
+	{"distance", Unit_Distance},
+	{"empty_tiberium", Unit_Empty_Tiberium},
 	{"facing", Unit_Facing},
+	{"fear", Unit_Fear},
 	{"firepower", Unit_Firepower},
 	{"flash", Unit_Flash},
 	{"group", Unit_Group},
+	{"in_air", Unit_In_Air},
 	{"in_team", Unit_In_Team},
 	{"is_harvesting", Unit_Is_Harvesting},
+	{"is_moving", Unit_Is_Moving},
+	{"is_prone", Unit_Is_Prone},
 	{"kind", Unit_Kind},
 	{"load", Unit_Load},
 	{"max_health", Unit_Max_Health},
 	{"mission", Unit_Mission},
+	{"paradrop", Unit_Paradrop},
 	{"passengers", Unit_Passengers},
 	{"rank", Unit_Rank},
 	{"scatter", Unit_Scatter},
 	{"sensor_radius", Unit_Sensor_Radius},
 	{"set_ammo", Unit_Set_Ammo},
 	{"set_armor", Unit_Set_Armor},
+	{"set_fear", Unit_Set_Fear},
 	{"set_firepower", Unit_Set_Firepower},
 	{"set_group", Unit_Set_Group},
 	{"set_owner", Unit_Set_Owner},
@@ -567,6 +723,9 @@ constexpr luaL_Reg METHODS[] = {
 	{"stun", Unit_Stun},
 	{"target", Unit_Target},
 	{"teleport", Unit_Teleport},
+	{"tiberium", Unit_Tiberium},
+	{"tiberium_value", Unit_Tiberium_Value},
+	{"turn", Unit_Turn},
 	{"uncloak", Unit_Uncloak},
 	{"unload", Unit_Unload},
 	{nullptr, nullptr},

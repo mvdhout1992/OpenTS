@@ -355,6 +355,7 @@ void GameHostClass::Add_Functions(lua_State * lua)
 {
 	LuaApi::Add_Cell_Functions(lua);
 	LuaApi::Add_Effect_Functions(lua);
+	LuaApi::Add_House_Functions(lua);
 	LuaApi::Add_Rules_Functions(lua);
 	LuaApi::Add_Super_Functions(lua);
 	LuaApi::Add_Team_Functions(lua);

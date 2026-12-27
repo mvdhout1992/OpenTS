@@ -300,6 +300,46 @@ test("passenger left", function()
   return state.saw_left_transport == true
 end)
 
+test("soldier details", function()
+  local unit = spawn("E1", me(), away(4))
+  unit:set_fear(120)
+  return all { order = { "fear", "ground", "distance", "still", "turn", "empty", "no crash" }, fear = unit:fear() == 120,
+    ground = not unit:in_air() and unit:altitude() == 0, distance = unit:distance(unit) == 0 and unit:distance(state.base) >= 1,
+    still = not unit:is_moving(), turn = type(unit:turn((unit:facing() + 4) % 8)) == "boolean", empty = unit:tiberium_value() == 0,
+    ["no crash"] = unit:crash() == false }
+end)
+
+test("projectile and lights", function()
+  local spot = away(10)
+  world.laser(state.base, spot, 0x00FF00, 30)
+  world.flash(spot)
+  local light = world.add_light(spot, { radius = 4, red = 50 })
+  local again = world.light_source(light.id)
+  return all { order = { "fired", "light", "removed" }, fired = world.fire("120mm", state.base, spot),
+    light = again ~= nil and again:is_valid(), removed = light:remove() and not light:is_valid() }
+end)
+
+test("drop pod", function()
+  local unit = world.drop_pod("E1", { house = me(), cell = away(5) })
+  return unit ~= nil and unit:type() == "E1"
+end)
+
+test("crate and wall", function()
+  local crate, wall = away(12), away(7)
+  return all { order = { "crate", "crate there", "wall", "wall there" }, crate = world.place_crate(crate), ["crate there"] = crate:overlay() ~= nil,
+    wall = wall:place_wall("GAWALL", me()), ["wall there"] = wall:has_wall() }
+end)
+
+test("houses and rules", function()
+  local plan, general, storm = foe():base_plan(), rules.general, rules.superweapon("IonCannonSpecial")
+  me():show_message("API test: a red message", { frames = 60, color = foe() })
+  me():center_view(state.base)
+  return all { order = { "mode", "name", "plan", "general", "superweapon", "engineer", "weapon", "ai" }, mode = game.mode() == "skirmish",
+    name = me():player_name() ~= "", plan = type(plan) == "table", general = general.refund > 0 and general.ion_cannon_damage > 0,
+    superweapon = storm.kind == "ion_cannon" and storm.recharge_time > 0, engineer = rules.type("ENGINEER").is_engineer == true,
+    weapon = rules.type("MMCH"):weapon(1).burst >= 1, ai = #rules.ai_triggers() > 0 }
+end)
+
 test("defeat", function()
   return foe():defeat()
 end)

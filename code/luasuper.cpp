@@ -38,6 +38,7 @@ namespace {
 constexpr int HOUSE_SHIFT = 16;
 constexpr int SUPER_MASK = (1 << HOUSE_SHIFT) - 1;
 constexpr int MAX_STORM_FRAMES = 1000000;
+constexpr int MAX_EXPLOSION_RADIUS = 32;
 constexpr int MAX_EXPLOSION_DAMAGE = 100000;
 
 
@@ -124,6 +125,25 @@ int Super_Charge(lua_State * lua)
 }
 
 
+int Super_Time_Left(lua_State * lua)
+{
+	SuperClass const * const super = Check_Super(lua);
+	lua_pushinteger(lua, super->Is_Present() && !super->Is_Ready() ? int(super->Control.Value()) : 0);
+	return(1);
+}
+
+
+int Super_Set_Paused(lua_State * lua)
+{
+	luaL_checktype(lua, 2, LUA_TBOOLEAN);
+	bool const ispaused = lua_toboolean(lua, 2) != 0;
+	SuperClass * const super = Check_Super(lua);
+	Begin_Super(lua, ispaused ? "pause_superweapon" : "resume_superweapon");
+	super->Suspend(ispaused);
+	return(Push_Result(lua, super->Is_Suspended() == ispaused));
+}
+
+
 int Super_Is_Ready(lua_State * lua)
 {
 	return(Push_Result(lua, Check_Super(lua)->Is_Ready()));
@@ -177,6 +197,10 @@ int World_Explosion(lua_State * lua)
 	if (warhead == nullptr) {
 		return(luaL_error(lua, "the rules have no such warhead"));
 	}
+	int radius = 0;
+	if (lua_getfield(lua, 2, "radius") != LUA_TNIL) {
+		radius = Check_Range(lua, -1, 1, MAX_EXPLOSION_RADIUS);
+	}
 
 	Begin_Change(lua, "explosion", damage, cell);
 	Coord const coord = Map[cell].Center_Coord();
@@ -184,7 +208,11 @@ int World_Explosion(lua_State * lua)
 	if (anim != nullptr) {
 		new AnimClass(anim, coord, 0, 1, ShapeFlags_Type(SHAPE_ZGRAD | SHAPE_WIN_REL | SHAPE_CENTER), Get_Explosion_Z(coord));
 	}
-	Explosion_Damage(coord, damage, nullptr, warhead);
+	if (radius > 0) {
+		Wide_Area_Damage(coord, LEPTON(radius * CELL_LEPTON), damage, nullptr, warhead);
+	} else {
+		Explosion_Damage(coord, damage, nullptr, warhead);
+	}
 	return(0);
 }
 
@@ -229,6 +257,8 @@ constexpr luaL_Reg SUPER_METHODS[] = {
 	{"grant", Super_Grant},
 	{"is_ready", Super_Is_Ready},
 	{"remove", Super_Remove},
+	{"set_paused", Super_Set_Paused},
+	{"time_left", Super_Time_Left},
 	{nullptr, nullptr},
 };
 

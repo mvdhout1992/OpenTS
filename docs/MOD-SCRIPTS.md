@@ -387,6 +387,12 @@ functions that `apitest.lua` tries.
 | `house:hunt()` | Sends all of the house's units to attack |
 | `house:sell_all()` | Sells all of the house's buildings |
 | `house:shroud_map()` | Hides the map again; `false` for a house that always sees the whole map |
+| `house:base_plan()` | What a computer house builds, in order: a list of tables with `type`, `cell` and `built` |
+| `house:next_building()` | The first entry of that list that is not built, or `nil` |
+| `house:pause_teams(priority)` | Frees the units of the house's teams below that priority, as when its base needs help |
+| `house:player_name()` | The player's name, as the match shows it |
+| `house:show_message(text, { frames = n, color = h })` | Like `message`, with its own duration, in the color of the house `h` |
+| `game.mode()` | `"campaign"`, `"skirmish"` or `"network"` |
 
 A type is an INI name or a value from `rules.type`. An unknown name raises an error.
 
@@ -423,6 +429,15 @@ The difficulty and the country set the percentages that a house starts with, so 
 | `object:passengers()` | A list of the units inside |
 | `transport:load(unit)` | `true` when the unit is inside; it must be on the ground, belong to an ally and fit |
 | `transport:unload()` | `true` when the order was given |
+| `object:altitude()`, `:in_air()` | The height above the ground in levels, and whether it flies or falls |
+| `object:distance(target)` | The distance in cells to an object or a cell, rounded down |
+| `unit:is_moving()`, `:turn(facing)` | `turn` is `true` when a unit that stood still starts to turn; 0 to 7, as in `facing` |
+| `infantry:fear()`, `:set_fear(n)` | 0 to 255; from 10 the soldier lies down, and it wears off; `nil` or `false` for others |
+| `infantry:is_prone()` | `true` when it lies down |
+| `aircraft:crash()` | `true` when an aircraft in the air starts to crash |
+| `aircraft:paradrop()` | Drops one soldier from an aircraft in the air; `true` when it jumped |
+| `object:tiberium()`, `:tiberium_value()` | The Tiberium in it: a table of amounts by name, and the credits it is worth |
+| `unit:empty_tiberium()` | Removes that Tiberium and returns the amount |
 
 `teleport` returns `false` when the cell is blocked, or when the unit is in a transport, in the
 air, underground, or still inside a factory. A unit that moved has lost its earlier orders.
@@ -439,6 +454,8 @@ air, underground, or still inside a factory. A unit that moved has lost its earl
 | `factory:is_valid()` | `false` once the production has ended |
 | `factory:progress()` | 0 to 100 |
 | `factory:pause()`, `:cancel()` | `true` when it worked; `false` for a computer building's own production |
+| `factory:queue()` | The names of the units that wait behind this one |
+| `factory:remove(type)` | `true` when one of them left the queue |
 
 Call `house:produce` with the same type to continue a paused production.
 
@@ -462,6 +479,17 @@ Call `house:produce` with the same type to continue a paused production.
 | `team:add(unit)` | `true` when the unit joined; the team type must have a place for it |
 | `team:remove(unit)` | `true` when the unit was a member |
 | `team:set_target(object)` | `true` when the object is on the map |
+| `team:type()` | The name of its team type |
+| `team:start()` | Starts without waiting for missing members; `false` for a team without members |
+| `team:regroup()` | Stops the team's orders and gathers it near a building; `false` when a member is not on the map |
+| `team:order()`, `:step()` | The order it follows, as text, and its place in the team's list of orders, or `nil` |
+| `team:set_step(n)` | Goes on with that order; the first is 1 |
+| `rules.team(name)` | A table with the team type's `name`, `limit`, `priority`, `tech_level`, `script`, `steps` and `members`, or `nil` |
+| `rules.ai_triggers()` | A list of the triggers that computer houses pick teams from, with `name`, `weight`, `team` and `second_team` |
+
+The orders of a team come from the map's or the rules' own team scripts, not from Lua. In
+`members`, each key is a type and each value is how many the team wants. A higher `weight` makes a
+trigger more likely, and it changes as its teams do well or badly.
 
 ### Cells
 
@@ -471,7 +499,7 @@ Call `house:produce` with the same type to continue a paused production.
 | `world.waypoint(n)` | The map's waypoint, or `nil` |
 | `world.free_cell(cell)` | A clear cell near this one, or `nil` |
 | `world.random_cell()` | A cell on the map, or in rare cases `nil` |
-| `world.place_crate()` | `true` when a crate was placed |
+| `world.place_crate(cell)` | `true` when a crate was placed; without a cell, in a random place |
 | `cell:land()` | The land type, such as `"Clear"` or `"Water"` |
 | `cell:unit()`, `:building()` | The object there, or `nil` |
 | `cell:is_buildable()` | `true` when a building could stand there |
@@ -482,6 +510,8 @@ Call `house:produce` with the same type to continue a paused production.
 | `cell:has_bridge()`, `:has_tunnel()`, `:has_wall()` | `true` or `false` |
 | `cell:is_shrouded(house)`, `:is_fogged(house)` | What that house sees |
 | `cell:destroy_wall()` | `true` when there was a wall |
+| `cell:place_wall(type, house)` | `true` when the wall stands there; the type is the wall's building type |
+| `cell:overlay()` | The name of the wall, crate, Tiberium or other overlay there, or `nil` |
 | `cell:damage_bridge()` | `true` when the bridge was hit; one call can leave it standing |
 | `cell:repair_bridge()` | `true` when there was a broken bridge to repair |
 | `cell:crack_ice()` | The first call cracks the ice and the next one breaks it |
@@ -533,15 +563,21 @@ not have is skipped for that player.
 | Value | Fields and methods |
 | --- | --- |
 | Type | `name`, `kind`, `cost`, `max_health`, `armor`, `speed`, `sight`, `ammo`, `passengers`, `tech_level`, `build_limit`, `flight_level`, `deploys_into`, `prerequisites()`, `weapon(slot)` |
+| Any type | Also `is_selectable`, `is_target`, `is_immune`, `is_crushable` |
+| Infantry type | Also `is_engineer`, `is_cyborg`, `is_agent`, `is_hijacker`, `is_civilian`, `is_jumpjet`; other types have `nil` there |
+| Vehicle type | Also `is_harvester`, `is_naval`, `deploys_to_fire`; other types have `nil` there |
+| Aircraft type | Also `is_carryall`, `can_land`; other types have `nil` there |
 | Building type | Also `power`, `power_drain`, `width`, `height`, `upgrades`, `is_factory`, `is_refinery`, `is_radar`, `is_wall`; other types have `nil` there |
-| Weapon | `name`, `damage`, `reload` in frames, `range` with 256 to a cell, `warhead` |
-| Warhead | `name`, `percent_against(type)` |
+| Weapon | `name`, `damage`, `reload` in frames, `range` and `minimum_range` with 256 to a cell, `warhead`, `burst`, `projectile`, `projectile_speed`, `hits_air`, `hits_ground`, `is_laser`, `is_railgun`, `is_sonic`, `is_suicide` |
+| Warhead | `name`, `spread`, `is_fire`, `is_emp`, `destroys_walls`, `destroys_tiberium`, `hits_allies`, `percent_against(type)` |
+| Superweapon | `name`, `kind`, `recharge_time` in frames, `needs_power` |
+| `rules.general` | `ion_cannon_damage`, `lightning_damage`, `atom_damage`, `tiberium_explosion_damage`, `minimum_damage`, `maximum_damage`, `crate_money`, `crate_minimum`, `crate_maximum`, `queue_limit`, `gravity`, and as percentages `refund`, `repair_cost`, `condition_yellow`, `condition_red`, `crew_escape`, `veteran_combat`, `veteran_armor`, `veteran_speed`, `veteran_sight` |
 | Country | `name`, `full_name`, `side`, `armor`, `firepower`, `cost`, `build_time`, `can_build(type)` |
 | Side | `name`, `power_plant`, `crew`, `engineer`, `technician`, `hunter_seeker` |
 
-`rules.country(name)` returns a country, or `nil`. A country's four bonuses are percentages, and
-`can_build` reads only the type's `Owner=` line. `prerequisites()` lists building names, and
-group names such as `"POWER"`.
+`rules.country(name)` returns a country and `rules.superweapon(name)` a superweapon, or `nil`. A
+country's four bonuses are percentages, and `can_build` reads only the type's `Owner=` line.
+`prerequisites()` lists building names, and group names such as `"POWER"`.
 
 Types, weapons and warheads also have `ini(key)`, which reads a value that you add to their section
 of the rules. Start the line with `Lua.`, and leave that out in the script:
@@ -570,23 +606,41 @@ the values it started with.
 | `superweapon:grant(once)` | `true` when the house did not have it; `once` gives a single charged shot |
 | `superweapon:remove()` | `true` when the house had it |
 | `superweapon:charge()`, `:is_ready()` | `true` when it can fire |
+| `superweapon:time_left()` | The frames until it is ready |
+| `superweapon:set_paused(on)` | Stops or continues the charging; `true` when it is as asked |
 | `superweapon:fire(cell)` | `true` when it was ready and in range |
-| `world.explosion(cell, { damage = n, warhead = name })` | Without `warhead`, uses the C4 warhead |
+| `world.explosion(cell, { damage = n, warhead = name, radius = r })` | Without `warhead`, uses the C4 warhead; `radius`, up to 32 cells, spreads it over a wide area |
 | `world.ion_cannon(cell)` | Needs no superweapon |
 | `world.ion_storm(frames)` | `true` when a storm started, `false` when one is already active |
 | `world.end_ion_storm()` | Ends the storm |
 | `world.animation(name, cell)` | Plays an animation that does no damage |
 | `world.emp(cell, radius, frames)` | An EMP blast, with the radius in cells |
+| `world.fire(weapon, cell, target)` | Launches the weapon's projectile from the cell at an object or a cell; `false` when it cannot reach |
+| `world.drop_pod(type, { house = h, cell = c })` | Lands a new soldier or vehicle in a drop pod; the unit, or `nil` when it cannot stand there |
+| `world.laser(from, to, color, frames)` | Draws a beam that does no damage; the color is a number such as `0xFF0000` |
+| `world.particles(name, cell)` | Starts a particle system from the rules, such as smoke or gas |
+| `world.flash(cell, size)` | A flash of light, with a size from 1 to 63 |
+| `world.add_light(cell, { radius = r, brightness = n, red = n, green = n, blue = n })` | A lasting light; `radius` is in cells and the others are percentages from -200 to 200 |
+| `world.light_source(id)` | The light with that `id`, or `nil` |
+| `light:remove()`, `:is_valid()` | Takes the light away |
+| `house:center_view(cell, speed)` | Moves that player's view to the cell; 1 is slow and 5 is fast |
 | `house:play_sound(name, cell)` | Plays a sound for that house's player only; the cell is optional |
 | `house:speak(name)` | Plays an EVA voice for that house's player only |
 | `house:radar_ping(cell, kind)` | `"combat"`, `"noncombat"`, `"dropzone"`, `"base_attacked"`, `"harvester_attacked"` or `"enemy_sensed"` |
 
 A sound or voice that does not exist is written to the debug log and raises no error.
 
+`set_paused` works only for a superweapon that a building gives. The house charges it again as soon
+as its buildings or its power change, so pause it again after such an event.
+
+`world.fire` launches only the projectile. The beam of a laser or railgun and the fire of a
+flamethrower come from the unit that shoots, so use `world.laser` or `world.particles` beside it.
+Nobody gets credit for what the projectile destroys.
+
 ## Testing the functions
 
 `apitest.lua` tries most of the engine functions in a real match. List it alone under `[Scripts]`,
-start a skirmish against one computer player and wait two minutes. The debug log then has a line
+start a skirmish against one computer player and wait four minutes. The debug log then has a line
 such as `API TEST passengers: PASS` for every test. A test that has neither `PASS` nor `FAIL`
 stopped with an error, which is in the log too. The last test defeats the computer player.
 

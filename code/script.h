@@ -42,6 +42,7 @@ class ScriptClass : public AbstractClass
 
 		bool Stop_Script(void);
 		bool Set_Line(int linenum);
+		int Current_Line(void) const {return(CurrentLineNumber);}
 
 		bool Next_Mission(void);
 		bool Has_Missions_Remaining(void);

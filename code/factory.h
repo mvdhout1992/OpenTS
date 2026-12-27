@@ -85,6 +85,7 @@ class FactoryClass : public AbstractClass, private StageClass
 
 		bool Resume_Queue(void);
 		bool Remove_From_Queue(const TechnoTypeClass *type);
+		DynamicVectorClass<TechnoTypeClass const *> const & Queue(void) const {return(QueuedObjects);}
 		int Total(const TechnoTypeClass *type);
 		bool Is_Queued(const TechnoTypeClass *type);
 

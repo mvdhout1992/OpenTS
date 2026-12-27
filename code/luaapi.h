@@ -95,6 +95,7 @@ namespace LuaApi
 
 	void Add_Cell_Functions(lua_State * lua);
 	void Add_Effect_Functions(lua_State * lua);
+	void Add_House_Functions(lua_State * lua);
 	void Add_Rules_Functions(lua_State * lua);
 	void Add_Super_Functions(lua_State * lua);
 	void Add_Team_Functions(lua_State * lua);

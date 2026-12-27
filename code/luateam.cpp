@@ -13,11 +13,16 @@
 
 #include "luaapi.h"
 
+#include "aitrig.h"
 #include "foot.h"
 #include "globals.h"
 #include "house.h"
+#include "script.h"
+#include "taskforc.h"
 #include "team.h"
 #include "teamtype.h"
+#include "techtype.h"
+#include "tmission.h"
 
 #include <vector>
 
@@ -141,8 +146,188 @@ int Team_Members(lua_State * lua)
 }
 
 
+int Team_Type(lua_State * lua)
+{
+	lua_pushstring(lua, Check_Team(lua, 1)->Class->Name());
+	return(1);
+}
+
+
+// Lets the team start without waiting for the members that it still misses.
+int Team_Start(lua_State * lua)
+{
+	TeamClass * const team = Check_Team(lua, 1);
+	Begin_Change(lua, "start_team", {team->Fetch_ID()});
+	if (team->Is_Empty()) {
+		return(Push_Result(lua, false));
+	}
+	team->Force_Active();
+	return(Push_Result(lua, true));
+}
+
+
+// Sends the members to a safe place by a building of their house, and stops the team's orders.
+int Team_Regroup(lua_State * lua)
+{
+	TeamClass * const team = Check_Team(lua, 1);
+	Begin_Change(lua, "regroup", {team->Fetch_ID()});
+	bool isready = !team->Is_Empty();
+	for (FootClass const * foot = team->Get_Member(); foot != nullptr; foot = foot->Member) {
+		isready = isready && !foot->IsInLimbo && foot->IsActive && foot->Strength > 0;
+	}
+	if (isready) {
+		team->Regroup();
+	}
+	return(Push_Result(lua, isready));
+}
+
+
+// The team's place in the list of orders of its AI script, from 1, or nil before the first.
+int Team_Step(lua_State * lua)
+{
+	int const line = Check_Team(lua, 1)->Script->Current_Line();
+	if (line < 0) {
+		lua_pushnil(lua);
+	} else {
+		lua_pushinteger(lua, line + 1);
+	}
+	return(1);
+}
+
+
+int Team_Set_Step(lua_State * lua)
+{
+	int const step = Script::Check_Int(lua, 2);
+	TeamClass * const team = Check_Team(lua, 1);
+	int const count = team->Script->Class_Of() != nullptr ? team->Script->Class_Of()->MissionCount : 0;
+	luaL_argcheck(lua, step >= 1 && step <= count, 2, "the team's script has no such step");
+	Begin_Change(lua, "set_step", {team->Fetch_ID(), step});
+
+	// The team moves on by one line before it reads its next order.
+	team->Script->Set_Line(step - 2);
+	team->IsNextMission = true;
+	return(0);
+}
+
+
+int Team_Order(lua_State * lua)
+{
+	TeamClass const * const team = Check_Team(lua, 1);
+	int const line = team->Script->Current_Line();
+	ScriptTypeClass const * const type = team->Script->Class_Of();
+	int const mission = type != nullptr && line >= 0 && line < type->MissionCount ? type->MissionList[line].Mission : -1;
+	if (mission < 0 || mission >= TMISSION_COUNT) {
+		lua_pushnil(lua);
+	} else {
+		lua_pushstring(lua, TMissions[mission]);
+	}
+	return(1);
+}
+
+
+// Disbands the members of the house's teams below the priority, as when its base needs help.
+int House_Pause_Teams(lua_State * lua)
+{
+	int const priority = Script::Check_Int(lua, 2);
+	HouseClass const * const house = Check_House(lua, 1);
+	Begin_Change(lua, "pause_teams", {house->HeapID, priority});
+	TeamClass::Suspend_Teams(priority, house);
+	return(0);
+}
+
+
+// ---- What the rules and the map define ----
+
+TeamTypeClass const * Find_Team_Type(char const * name)
+{
+	for (int index = 0; index < TeamTypes.Count(); index++) {
+		if (stricmp(TeamTypes[index]->Name(), name) == 0) {
+			return(TeamTypes[index]);
+		}
+	}
+	return(nullptr);
+}
+
+
+void Set_Text(lua_State * lua, char const * name, char const * text)
+{
+	lua_pushstring(lua, text);
+	lua_setfield(lua, -2, name);
+}
+
+
+void Set_Number(lua_State * lua, char const * name, int value)
+{
+	lua_pushinteger(lua, value);
+	lua_setfield(lua, -2, name);
+}
+
+
+int Rules_Team(lua_State * lua)
+{
+	char const * const name = luaL_checkstring(lua, 1);
+	Script::Charge(lua, 50 + TeamTypes.Count() / 8);
+	TeamTypeClass const * const type = Find_Team_Type(name);
+	if (type == nullptr) {
+		lua_pushnil(lua);
+		return(1);
+	}
+	lua_newtable(lua);
+	Set_Text(lua, "name", type->Name());
+	Set_Number(lua, "limit", type->MaxAllowed);
+	Set_Number(lua, "priority", type->RecruitPriority);
+	Set_Number(lua, "tech_level", type->TechLevel);
+	if (type->Script != nullptr) {
+		Set_Text(lua, "script", type->Script->Name());
+		Set_Number(lua, "steps", type->Script->MissionCount);
+	}
+	lua_newtable(lua);
+	if (type->TaskForce != nullptr) {
+		for (int index = 0; index < type->TaskForce->ClassCount; index++) {
+			EnlistedMemberClass const & member = type->TaskForce->Members[index];
+			if (member.Class != nullptr) {
+				Set_Number(lua, member.Class->Name(), member.Quantity);
+			}
+		}
+	}
+	lua_setfield(lua, -2, "members");
+	return(1);
+}
+
+
+// Lists the triggers that a computer house picks its teams from. The weight says how likely
+// each is, and changes when its teams do well or badly.
+int Rules_AI_Triggers(lua_State * lua)
+{
+	Script::Check_Running(lua);
+	Script::Charge(lua, 20 + AITriggerTypes.Count() * 10);
+	lua_newtable(lua);
+	for (int index = 0; index < AITriggerTypes.Count(); index++) {
+		AITriggerTypeClass & trigger = *AITriggerTypes[index];
+		lua_newtable(lua);
+		Set_Text(lua, "name", trigger.Name());
+		Set_Number(lua, "weight", int(trigger.Get_Current_Weight()));
+		if (trigger.Get_First_TeamType() != nullptr) {
+			Set_Text(lua, "team", trigger.Get_First_TeamType()->Name());
+		}
+		if (trigger.Get_Second_TeamType() != nullptr) {
+			Set_Text(lua, "second_team", trigger.Get_Second_TeamType()->Name());
+		}
+		lua_rawseti(lua, -2, index + 1);
+	}
+	return(1);
+}
+
+
+constexpr luaL_Reg RULES_FUNCTIONS[] = {
+	{"ai_triggers", Rules_AI_Triggers},
+	{"team", Rules_Team},
+	{nullptr, nullptr},
+};
+
 constexpr luaL_Reg HOUSE_METHODS[] = {
 	{"create_team", House_Create_Team},
+	{"pause_teams", House_Pause_Teams},
 	{nullptr, nullptr},
 };
 
@@ -151,8 +336,14 @@ constexpr luaL_Reg TEAM_METHODS[] = {
 	{"is_empty", Team_Is_Empty},
 	{"is_valid", Team_Is_Valid},
 	{"members", Team_Members},
+	{"order", Team_Order},
+	{"regroup", Team_Regroup},
 	{"remove", Team_Remove},
+	{"set_step", Team_Set_Step},
 	{"set_target", Team_Set_Target},
+	{"start", Team_Start},
+	{"step", Team_Step},
+	{"type", Team_Type},
 	{nullptr, nullptr},
 };
 
@@ -174,6 +365,7 @@ void Add_Team_Types(lua_State * lua)
 void Add_Team_Functions(lua_State * lua)
 {
 	Add_To_Global(lua, "game", GAME_FUNCTIONS);
+	Add_To_Global(lua, "rules", RULES_FUNCTIONS);
 }
 
 }

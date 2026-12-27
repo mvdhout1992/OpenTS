@@ -14,12 +14,17 @@
 #include "luaapi.h"
 
 #include "_map.h"
+#include "_rules.h"
+#include "base.h"
 #include "building.h"
+#include "builtype.h"
 #include "globals.h"
 #include "house.h"
 #include "houstype.h"
 #include "mouse.h"
+#include "rules.h"
 #include "scenario.h"
+#include "session.h"
 #include "techno.h"
 #include "techtype.h"
 
@@ -27,6 +32,8 @@ namespace LuaApi
 {
 
 namespace {
+
+constexpr int MAX_MESSAGE_FRAMES = 100000;
 
 bool Is_Playing(HouseClass const & house)
 {
@@ -291,8 +298,100 @@ int House_Reveal_Map(lua_State * lua)
 }
 
 
+int House_Player_Name(lua_State * lua)
+{
+	lua_pushstring(lua, Session.Shown_Name(Check_House(lua, 1)).c_str());
+	return(1);
+}
+
+
+void Push_Node(lua_State * lua, BaseClass const & base, int index)
+{
+	BaseNodeClass const & node = base.Nodes[index];
+	lua_newtable(lua);
+	if (node.Type >= STRUCT_FIRST && node.Type < BuildingTypes.Count()) {
+		lua_pushstring(lua, BuildingTypes[node.Type]->Name());
+		lua_setfield(lua, -2, "type");
+	}
+	if (node.CellID != Cell(0, 0) && Is_On_Map(Script::CellType{node.CellID.X, node.CellID.Y})) {
+		Push_Cell(lua, node.CellID);
+		lua_setfield(lua, -2, "cell");
+	}
+	lua_pushboolean(lua, base.Is_Built(index));
+	lua_setfield(lua, -2, "built");
+}
+
+
+// Lists what a computer house wants to build, in order. A defense has no type or cell until
+// the computer has chosen them.
+int House_Base_Plan(lua_State * lua)
+{
+	HouseClass const * const house = Check_House(lua, 1);
+	Script::Charge(lua, house->Base.Nodes.Count() * 10);
+	lua_newtable(lua);
+	for (int index = 0; index < house->Base.Nodes.Count(); index++) {
+		Push_Node(lua, house->Base, index);
+		lua_rawseti(lua, -2, index + 1);
+	}
+	return(1);
+}
+
+
+int House_Next_Building(lua_State * lua)
+{
+	HouseClass * const house = Check_House(lua, 1);
+	Script::Charge(lua, house->Base.Nodes.Count() * 5);
+	int const index = house->Base.Next_Buildable_Index();
+	if (index < 0) {
+		lua_pushnil(lua);
+	} else {
+		Push_Node(lua, house->Base, index);
+	}
+	return(1);
+}
+
+
+// Every machine runs this, but only the house's own player sees the text.
+int House_Show_Message(lua_State * lua)
+{
+	std::string const text = luaL_checkstring(lua, 2);
+	luaL_checktype(lua, 3, LUA_TTABLE);
+	int frames = int(Rule->MessageDelay * TICKS_PER_MINUTE);
+	if (lua_getfield(lua, 3, "frames") != LUA_TNIL) {
+		frames = Check_Range(lua, -1, 1, MAX_MESSAGE_FRAMES);
+	}
+	lua_getfield(lua, 3, "color");
+	HouseClass const * const color = lua_isnil(lua, -1) ? nullptr : Check_House(lua, lua_gettop(lua));
+	HouseClass const * const house = Check_House(lua, 1);
+	Begin_Change(lua, "show_message", house->HeapID, text);
+	if (house == PlayerPtr) {
+		Session.Messages.Add_Message(nullptr, 0, text.c_str(), (color != nullptr ? color : house)->Scheme,
+			TextPrintType(TPF_6PT_GRAD|TPF_USE_GRAD_PAL|TPF_FULLSHADOW), frames);
+	}
+	return(0);
+}
+
+
+int Game_Mode(lua_State * lua)
+{
+	Script::Check_Running(lua);
+	switch (Session.Type) {
+		case GAME_NORMAL:   lua_pushliteral(lua, "campaign"); break;
+		case GAME_SKIRMISH: lua_pushliteral(lua, "skirmish"); break;
+		default:            lua_pushliteral(lua, "network"); break;
+	}
+	return(1);
+}
+
+
+constexpr luaL_Reg GAME_FUNCTIONS[] = {
+	{"mode", Game_Mode},
+	{nullptr, nullptr},
+};
+
 constexpr luaL_Reg METHODS[] = {
 	{"base_cell", House_Base_Cell},
+	{"base_plan", House_Base_Plan},
 	{"build_time", House_Build_Time},
 	{"cost", House_Cost},
 	{"count", House_Count},
@@ -304,6 +403,8 @@ constexpr luaL_Reg METHODS[] = {
 	{"losses", House_Losses},
 	{"make_ally", House_Make_Ally},
 	{"make_enemy", House_Make_Enemy},
+	{"next_building", House_Next_Building},
+	{"player_name", House_Player_Name},
 	{"power_drain", House_Power_Drain},
 	{"power_output", House_Power_Output},
 	{"reveal_map", House_Reveal_Map},
@@ -313,6 +414,7 @@ constexpr luaL_Reg METHODS[] = {
 	{"set_base_building", House_Set_Base_Building},
 	{"set_build_time", House_Set_Build_Time},
 	{"set_cost", House_Set_Cost},
+	{"show_message", House_Show_Message},
 	{"shroud_map", House_Shroud_Map},
 	{"win", House_Win},
 	{nullptr, nullptr},
@@ -324,6 +426,12 @@ constexpr luaL_Reg METHODS[] = {
 void Add_House_Types(lua_State * lua)
 {
 	Script::Add_Methods(lua, Script::HOUSE_TYPE, METHODS);
+}
+
+
+void Add_House_Functions(lua_State * lua)
+{
+	Add_To_Global(lua, "game", GAME_FUNCTIONS);
 }
 
 }

@@ -2449,6 +2449,25 @@ bool MapClass::Place_Random_Crate(void)
 }
 
 
+/// <summary>
+/// Places a crate on one cell.
+/// </summary>
+/// <returns>bool; false when the cell is not clear or the map has no room for another crate</returns>
+bool MapClass::Place_Crate(Cell const & cell)
+{
+	if (!In_Local_Radar(cell) || Map[cell].Overlay != OVERLAY_NONE
+			|| (!Map[cell].Is_Clear_To_Build(SPEED_FLOAT) && !Map[cell].Is_Clear_To_Build(SPEED_FOOT))) {
+		return(false);
+	}
+	for (CrateClass & crate : Crates) {
+		if (!crate.Is_Valid()) {
+			return(crate.Create_Crate(cell));
+		}
+	}
+	return(false);
+}
+
+
 /***********************************************************************************************
  * MapClass::Remove_Crate -- Remove a crate from the specified cell.                           *
  *                                                                                             *

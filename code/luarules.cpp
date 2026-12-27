@@ -14,16 +14,21 @@
 
 #include "luaapi.h"
 
+#include "_rules.h"
 #include "_warhead.h"
 #include "_weapon.h"
+#include "airctype.h"
 #include "armortype.h"
 #include "builtype.h"
+#include "bullettype.h"
 #include "globals.h"
 #include "house.h"
 #include "houstype.h"
 #include "infatype.h"
 #include "modscript.h"
+#include "rules.h"
 #include "side.h"
+#include "suprtype.h"
 #include "techtype.h"
 #include "typelist.h"
 #include "unittype.h"
@@ -40,6 +45,8 @@ namespace {
 constexpr char const * COUNTRY_TYPE = "country";
 constexpr char const * SIDE_TYPE = "side";
 constexpr char const * WARHEAD_TYPE = "warhead";
+constexpr char const * SUPER_CLASS = "superweapon type";
+constexpr char const * GENERAL_TYPE = "general rules";
 constexpr char const * WEAPON_TYPE = "weapon";
 
 
@@ -368,8 +375,78 @@ int Warhead_Percent_Against(lua_State * lua)
 }
 
 
+// Nil for a type of another kind.
+template<class T>
+int Push_Kind_Flag(lua_State * lua, RTTIType kind, bool T::* member)
+{
+	TechnoTypeClass const & type = Check_Self(lua);
+	if (type.Fetch_RTTI() != kind) {
+		lua_pushnil(lua);
+	} else {
+		lua_pushboolean(lua, static_cast<T const &>(type).*member);
+	}
+	return(1);
+}
+
+
+int Rules_Superweapon(lua_State * lua)
+{
+	char const * const name = luaL_checkstring(lua, 1);
+	Script::Charge(lua, 20);
+	for (int index = 0; index < SuperWeaponTypes.Count(); index++) {
+		if (stricmp(SuperWeaponTypes[index]->Name(), name) == 0) {
+			Script::Push_Handle(lua, SUPER_CLASS, index);
+			return(1);
+		}
+	}
+	lua_pushnil(lua);
+	return(1);
+}
+
+
+int Super_Name(lua_State * lua)
+{
+	lua_pushstring(lua, Check_Entry(lua, SUPER_CLASS, SuperWeaponTypes).Name());
+	return(1);
+}
+
+
+int Super_Kind(lua_State * lua)
+{
+	static constexpr char const * NAMES[] = {"multi_missile", "em_pulse", "firestorm", "ion_cannon", "hunter_seeker", "chem_missile", "drop_pods"};
+	static_assert(std::size(NAMES) == SUPER_COUNT);
+	int const kind = Check_Entry(lua, SUPER_CLASS, SuperWeaponTypes).Type;
+	if (kind < 0 || kind >= int(std::size(NAMES))) {
+		lua_pushnil(lua);
+	} else {
+		lua_pushstring(lua, NAMES[kind]);
+	}
+	return(1);
+}
+
+
+int Weapon_Projectile(lua_State * lua)
+{
+	BulletTypeClass const * const bullet = Check_Entry(lua, WEAPON_TYPE, Weapons).Bullet;
+	if (bullet == nullptr) {
+		lua_pushnil(lua);
+	} else {
+		lua_pushstring(lua, bullet->Name());
+	}
+	return(1);
+}
+
+
+int Push_Projectile_Flag(lua_State * lua, bool BulletTypeClass::* member)
+{
+	BulletTypeClass const * const bullet = Check_Entry(lua, WEAPON_TYPE, Weapons).Bullet;
+	return(Push_Result(lua, bullet != nullptr && bullet->*member));
+}
+
+
 constexpr luaL_Reg RULES_FUNCTIONS[] = {
 	{"country", Rules_Country},
+	{"superweapon", Rules_Superweapon},
 	{"type", Rules_Type},
 	{nullptr, nullptr},
 };
@@ -385,13 +462,28 @@ constexpr luaL_Reg TYPE_FIELDS[] = {
 	{"ammo", [](lua_State * lua) {return(Push_Number(lua, Check_Self(lua).MaxAmmo));}},
 	{"armor", Type_Armor},
 	{"build_limit", [](lua_State * lua) {return(Push_Number(lua, Check_Self(lua).BuildLimit));}},
+	{"can_land", [](lua_State * lua) {return(Push_Kind_Flag<AircraftTypeClass>(lua, RTTI_AIRCRAFTTYPE, &AircraftTypeClass::IsLandable));}},
 	{"cost", [](lua_State * lua) {return(Push_Number(lua, Check_Self(lua).Cost));}},
 	{"deploys_into", Type_Deploys_Into},
+	{"deploys_to_fire", [](lua_State * lua) {return(Push_Kind_Flag<UnitTypeClass>(lua, RTTI_UNITTYPE, &UnitTypeClass::IsDeployToFire));}},
 	{"flight_level", [](lua_State * lua) {return(Push_Number(lua, Check_Self(lua).FlightLevel));}},
 	{"height", [](lua_State * lua) {return(Push_Building_Number(lua, [](BuildingTypeClass const & type) {return(type.Height());}));}},
+	{"is_agent", [](lua_State * lua) {return(Push_Kind_Flag<InfantryTypeClass>(lua, RTTI_INFANTRYTYPE, &InfantryTypeClass::IsAgent));}},
+	{"is_carryall", [](lua_State * lua) {return(Push_Kind_Flag<AircraftTypeClass>(lua, RTTI_AIRCRAFTTYPE, &AircraftTypeClass::IsCarryall));}},
+	{"is_civilian", [](lua_State * lua) {return(Push_Kind_Flag<InfantryTypeClass>(lua, RTTI_INFANTRYTYPE, &InfantryTypeClass::IsCivilian));}},
+	{"is_crushable", [](lua_State * lua) {return(Push_Result(lua, Check_Self(lua).IsCrushable));}},
+	{"is_cyborg", [](lua_State * lua) {return(Push_Kind_Flag<InfantryTypeClass>(lua, RTTI_INFANTRYTYPE, &InfantryTypeClass::IsCyborg));}},
+	{"is_engineer", [](lua_State * lua) {return(Push_Kind_Flag<InfantryTypeClass>(lua, RTTI_INFANTRYTYPE, &InfantryTypeClass::IsEngineer));}},
 	{"is_factory", [](lua_State * lua) {return(Push_Building_Flag(lua, [](BuildingTypeClass const & type) {return(type.Is_Factory());}));}},
+	{"is_harvester", [](lua_State * lua) {return(Push_Kind_Flag<UnitTypeClass>(lua, RTTI_UNITTYPE, &UnitTypeClass::IsToHarvest));}},
+	{"is_hijacker", [](lua_State * lua) {return(Push_Kind_Flag<InfantryTypeClass>(lua, RTTI_INFANTRYTYPE, &InfantryTypeClass::IsVehicleThief));}},
+	{"is_immune", [](lua_State * lua) {return(Push_Result(lua, Check_Self(lua).IsImmune));}},
+	{"is_jumpjet", [](lua_State * lua) {return(Push_Kind_Flag<InfantryTypeClass>(lua, RTTI_INFANTRYTYPE, &InfantryTypeClass::IsJumpJet));}},
+	{"is_naval", [](lua_State * lua) {return(Push_Kind_Flag<UnitTypeClass>(lua, RTTI_UNITTYPE, &UnitTypeClass::IsNaval));}},
 	{"is_radar", [](lua_State * lua) {return(Push_Building_Flag(lua, [](BuildingTypeClass const & type) {return(type.IsRadar);}));}},
 	{"is_refinery", [](lua_State * lua) {return(Push_Building_Flag(lua, [](BuildingTypeClass const & type) {return(type.IsRefinery);}));}},
+	{"is_selectable", [](lua_State * lua) {return(Push_Result(lua, Check_Self(lua).IsSelectable));}},
+	{"is_target", [](lua_State * lua) {return(Push_Result(lua, Check_Self(lua).IsLegalTarget));}},
 	{"is_wall", [](lua_State * lua) {return(Push_Building_Flag(lua, [](BuildingTypeClass const & type) {return(type.IsWall);}));}},
 	{"kind", Type_Kind},
 	{"max_health", [](lua_State * lua) {return(Push_Number(lua, Check_Self(lua).MaxStrength));}},
@@ -448,11 +540,58 @@ constexpr luaL_Reg WEAPON_METHODS[] = {
 };
 
 constexpr luaL_Reg WEAPON_FIELDS[] = {
+	{"burst", [](lua_State * lua) {return(Push_Number(lua, Check_Entry(lua, WEAPON_TYPE, Weapons).Burst));}},
 	{"damage", Weapon_Damage},
+	{"hits_air", [](lua_State * lua) {return(Push_Projectile_Flag(lua, &BulletTypeClass::IsAntiAircraft));}},
+	{"hits_ground", [](lua_State * lua) {return(Push_Projectile_Flag(lua, &BulletTypeClass::IsAntiGround));}},
+	{"is_laser", [](lua_State * lua) {return(Push_Result(lua, Check_Entry(lua, WEAPON_TYPE, Weapons).IsLaser));}},
+	{"is_railgun", [](lua_State * lua) {return(Push_Result(lua, Check_Entry(lua, WEAPON_TYPE, Weapons).IsRailgun));}},
+	{"is_sonic", [](lua_State * lua) {return(Push_Result(lua, Check_Entry(lua, WEAPON_TYPE, Weapons).IsSonic));}},
+	{"is_suicide", [](lua_State * lua) {return(Push_Result(lua, Check_Entry(lua, WEAPON_TYPE, Weapons).IsSuicide));}},
+	{"minimum_range", [](lua_State * lua) {return(Push_Number(lua, int(Check_Entry(lua, WEAPON_TYPE, Weapons).MinimumRange)));}},
 	{"name", Weapon_Name},
+	{"projectile", Weapon_Projectile},
+	{"projectile_speed", [](lua_State * lua) {return(Push_Number(lua, int(Check_Entry(lua, WEAPON_TYPE, Weapons).MaxSpeed)));}},
 	{"range", Weapon_Range},
 	{"reload", Weapon_Reload},
 	{"warhead", Weapon_Warhead},
+	{nullptr, nullptr},
+};
+
+constexpr luaL_Reg SUPER_METHODS[] = {
+	{nullptr, nullptr},
+};
+
+constexpr luaL_Reg SUPER_FIELDS[] = {
+	{"kind", Super_Kind},
+	{"name", Super_Name},
+	{"needs_power", [](lua_State * lua) {return(Push_Result(lua, Check_Entry(lua, SUPER_CLASS, SuperWeaponTypes).IsPowered));}},
+	{"recharge_time", [](lua_State * lua) {return(Push_Number(lua, Check_Entry(lua, SUPER_CLASS, SuperWeaponTypes).RechargeTime));}},
+	{nullptr, nullptr},
+};
+
+// The general settings that the whole match uses.
+constexpr luaL_Reg GENERAL_FIELDS[] = {
+	{"atom_damage", [](lua_State * lua) {return(Push_Number(lua, int(Rule->AtomDamage)));}},
+	{"condition_red", [](lua_State * lua) {return(Push_Percent(lua, Rule->ConditionRed));}},
+	{"condition_yellow", [](lua_State * lua) {return(Push_Percent(lua, Rule->ConditionYellow));}},
+	{"crate_maximum", [](lua_State * lua) {return(Push_Number(lua, int(Rule->CrateMaximum)));}},
+	{"crate_minimum", [](lua_State * lua) {return(Push_Number(lua, int(Rule->CrateMinimum)));}},
+	{"crate_money", [](lua_State * lua) {return(Push_Number(lua, int(Rule->SoloCrateMoney)));}},
+	{"crew_escape", [](lua_State * lua) {return(Push_Percent(lua, Rule->CrewEscape));}},
+	{"gravity", [](lua_State * lua) {return(Push_Number(lua, int(Rule->Gravity)));}},
+	{"ion_cannon_damage", [](lua_State * lua) {return(Push_Number(lua, int(Rule->IonCannonDamage)));}},
+	{"lightning_damage", [](lua_State * lua) {return(Push_Number(lua, int(Rule->LightningDamage)));}},
+	{"maximum_damage", [](lua_State * lua) {return(Push_Number(lua, int(Rule->MaxDamage)));}},
+	{"minimum_damage", [](lua_State * lua) {return(Push_Number(lua, int(Rule->MinDamage)));}},
+	{"queue_limit", [](lua_State * lua) {return(Push_Number(lua, int(Rule->MaximumQueuedObjects)));}},
+	{"refund", [](lua_State * lua) {return(Push_Percent(lua, Rule->RefundPercent));}},
+	{"repair_cost", [](lua_State * lua) {return(Push_Percent(lua, Rule->RepairPercent));}},
+	{"tiberium_explosion_damage", [](lua_State * lua) {return(Push_Number(lua, int(Rule->TiberiumExplosionDamage)));}},
+	{"veteran_armor", [](lua_State * lua) {return(Push_Percent(lua, Rule->VeteranArmor));}},
+	{"veteran_combat", [](lua_State * lua) {return(Push_Percent(lua, Rule->VeteranCombat));}},
+	{"veteran_sight", [](lua_State * lua) {return(Push_Percent(lua, Rule->VeteranSight));}},
+	{"veteran_speed", [](lua_State * lua) {return(Push_Percent(lua, Rule->VeteranSpeed));}},
 	{nullptr, nullptr},
 };
 
@@ -463,7 +602,13 @@ constexpr luaL_Reg WARHEAD_METHODS[] = {
 };
 
 constexpr luaL_Reg WARHEAD_FIELDS[] = {
+	{"destroys_tiberium", [](lua_State * lua) {return(Push_Result(lua, Check_Entry(lua, WARHEAD_TYPE, Warheads).IsTiberiumDestroyer));}},
+	{"destroys_walls", [](lua_State * lua) {return(Push_Result(lua, Check_Entry(lua, WARHEAD_TYPE, Warheads).IsWallDestroyer));}},
+	{"hits_allies", [](lua_State * lua) {return(Push_Result(lua, Check_Entry(lua, WARHEAD_TYPE, Warheads).IsAffectsAllies));}},
+	{"is_emp", [](lua_State * lua) {return(Push_Result(lua, Check_Entry(lua, WARHEAD_TYPE, Warheads).IsEMEffect));}},
+	{"is_fire", [](lua_State * lua) {return(Push_Result(lua, Check_Entry(lua, WARHEAD_TYPE, Warheads).IsFire));}},
 	{"name", Warhead_Name},
+	{"spread", [](lua_State * lua) {return(Push_Number(lua, Check_Entry(lua, WARHEAD_TYPE, Warheads).SpreadFactor));}},
 	{nullptr, nullptr},
 };
 
@@ -478,12 +623,16 @@ void Add_Rules_Types(lua_State * lua)
 	Script::Add_Methods(lua, Script::HOUSE_TYPE, HOUSE_METHODS);
 	Script::Create_Handle_Type(lua, WEAPON_TYPE, WEAPON_METHODS, WEAPON_FIELDS);
 	Script::Create_Handle_Type(lua, WARHEAD_TYPE, WARHEAD_METHODS, WARHEAD_FIELDS);
+	Script::Create_Handle_Type(lua, SUPER_CLASS, SUPER_METHODS, SUPER_FIELDS);
+	Script::Create_Handle_Type(lua, GENERAL_TYPE, SUPER_METHODS, GENERAL_FIELDS);
 }
 
 
 void Add_Rules_Functions(lua_State * lua)
 {
 	luaL_newlib(lua, RULES_FUNCTIONS);
+	Script::Push_Handle(lua, GENERAL_TYPE, 0);
+	lua_setfield(lua, -2, "general");
 	lua_setfield(lua, -2, "rules");
 }
 

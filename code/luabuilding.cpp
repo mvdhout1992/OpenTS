@@ -318,6 +318,32 @@ int Factory_Pause(lua_State * lua)
 }
 
 
+// Lists the units that wait behind the one in production.
+int Factory_Queue(lua_State * lua)
+{
+	FactoryClass const * const factory = Check_Factory(lua, 1);
+	lua_newtable(lua);
+	for (int index = 0; index < factory->Queue().Count(); index++) {
+		lua_pushstring(lua, factory->Queue()[index]->Name());
+		lua_rawseti(lua, -2, index + 1);
+	}
+	return(1);
+}
+
+
+int Factory_Remove(lua_State * lua)
+{
+	TechnoTypeClass const * const type = Check_Type(lua, 2);
+	FactoryClass * const factory = Check_Factory(lua, 1);
+	Begin_Change(lua, "remove_from_queue", factory->Fetch_ID(), std::string(type->Name()));
+	bool const isremoved = factory->Remove_From_Queue(type);
+	if (isremoved && factory->Get_House() == PlayerPtr) {
+		Map.Column[1].Flag_To_Redraw();
+	}
+	return(Push_Result(lua, isremoved));
+}
+
+
 // Returns false for a computer building's own production, which the computer would restart.
 int Factory_Cancel(lua_State * lua)
 {
@@ -363,6 +389,8 @@ constexpr luaL_Reg FACTORY_METHODS[] = {
 	{"is_valid", Factory_Is_Valid},
 	{"pause", Factory_Pause},
 	{"progress", Factory_Progress},
+	{"queue", Factory_Queue},
+	{"remove", Factory_Remove},
 	{nullptr, nullptr},
 };
 

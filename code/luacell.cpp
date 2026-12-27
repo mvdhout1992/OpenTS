@@ -15,9 +15,11 @@
 
 #include "_map.h"
 #include "building.h"
+#include "builtype.h"
 #include "cell.h"
 #include "conquer.h"
 #include "globals.h"
+#include "house.h"
 #include "isotype.h"
 #include "mouse.h"
 #include "overlay.h"
@@ -298,8 +300,50 @@ int World_Random_Cell(lua_State * lua)
 
 int World_Place_Crate(lua_State * lua)
 {
-	Begin_Change(lua, "place_crate");
-	return(Push_Result(lua, Map.Place_Random_Crate()));
+	if (lua_isnoneornil(lua, 1)) {
+		Begin_Change(lua, "place_crate");
+		return(Push_Result(lua, Map.Place_Random_Crate()));
+	}
+	Cell const cell = Check_Cell(lua, 1);
+	Begin_Change(lua, "place_crate", 0, cell);
+	return(Push_Result(lua, Map.Place_Crate(cell)));
+}
+
+
+// The wall, crate, Tiberium or other thing that lies on the cell.
+int Cell_Overlay(lua_State * lua)
+{
+	int const overlay = Map[Check_Cell(lua, 1)].Overlay;
+	if (overlay < 0 || overlay >= OverlayTypes.Count()) {
+		lua_pushnil(lua);
+	} else {
+		lua_pushstring(lua, OverlayTypes[overlay]->Name());
+	}
+	return(1);
+}
+
+
+int Cell_Place_Wall(lua_State * lua)
+{
+	TechnoTypeClass const * const type = Check_Type(lua, 2);
+	Cell const cell = Check_Cell(lua, 1);
+	HouseClass * const house = Check_House(lua, 3);
+	BuildingTypeClass * const wall = type->Fetch_RTTI() == RTTI_BUILDINGTYPE ? BuildingTypes[type->Fetch_Heap_ID()] : nullptr;
+	if (wall == nullptr || !wall->IsWall || wall->ToOverlay == nullptr) {
+		return(luaL_error(lua, "%s is not a wall", type->Name()));
+	}
+	Begin_Change(lua, "place_wall", house->HeapID, cell);
+	if (!Map[cell].Is_Clear_To_Build(wall->Speed, wall, house)) {
+		return(Push_Result(lua, false));
+	}
+	ObjectClass * const object = wall->Create_One_Of(house);
+	if (object == nullptr) {
+		return(Push_Result(lua, false));
+	}
+	if (!object->Unlimbo(Coord(cell)) && object->IsActive) {
+		delete object;
+	}
+	return(Push_Result(lua, Has_Wall(Map[cell])));
 }
 
 
@@ -316,7 +360,9 @@ constexpr luaL_Reg CELL_METHODS[] = {
 	{"is_fogged", Cell_Is_Fogged},
 	{"is_shrouded", Cell_Is_Shrouded},
 	{"land", Cell_Land},
+	{"overlay", Cell_Overlay},
 	{"place_tiberium", Cell_Place_Tiberium},
+	{"place_wall", Cell_Place_Wall},
 	{"reduce_tiberium", Cell_Reduce_Tiberium},
 	{"repair_bridge", Cell_Repair_Bridge},
 	{"tiberium_value", Cell_Tiberium_Value},

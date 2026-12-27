@@ -76,6 +76,7 @@ class SuperClass : public AbstractClass
 		bool Is_Refused(Cell const & cell) const;
 		bool Is_In_Range(Cell const & cell) const;
 		bool Can_Place(void) const;
+		bool Is_Suspended(void) const {return(IsSuspended);}
 		bool Is_Charging(void) const;
 		bool Is_Powered(void) const;
 		bool Is_Ready(void) const {return(IsReady);}
