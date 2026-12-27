@@ -1344,6 +1344,16 @@ void Tactical::Set_Caption_Text(int text_id)
 
 
 /// <summary>
+/// Shows the text in the middle of the screen until it is replaced or cleared. A text that is too
+/// long is cut off.
+/// </summary>
+void Tactical::Set_Caption_Text(std::string const & text)
+{
+	std::snprintf(ScreenText, sizeof(ScreenText), "%s", text.c_str());
+}
+
+
+/// <summary>
 /// Clears the caption text shown over the tactical view.
 /// </summary>
 void Tactical::Clear_Caption_Text(void)

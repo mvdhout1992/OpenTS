@@ -140,10 +140,14 @@ namespace Script
 			{
 				// Unset for an event without a number, which a handler can only cancel.
 				bool HasAmount = false;
+
+				// Set for an event that lets a handler choose what happens.
+				bool HasChoice = false;
 				std::int64_t Add = 0;
 				std::int64_t Percent = 0;
 				bool IsCanceled = false;
 				std::string Reason;
+				std::string Choice;
 			};
 
 			ImplClass(HostClass & host, LimitsType const & limits);

@@ -204,6 +204,19 @@ int Type_Deploys_Into(lua_State * lua)
 }
 
 
+int Type_Category(lua_State * lua)
+{
+	ProdCategoryType const category = Check_Self(lua).Production_Queue().Category;
+	if (category < PRODCAT_FIRST || category >= Rule->ProductionCategories.Count()) {
+		lua_pushnil(lua);
+	} else {
+		std::string_view const name = Rule->ProductionCategories.Name(category);
+		lua_pushlstring(lua, name.data(), name.size());
+	}
+	return(1);
+}
+
+
 // Lists building names, and the names of groups such as "POWER" as the rules write them.
 int Type_Prerequisites(lua_State * lua)
 {
@@ -463,6 +476,7 @@ constexpr luaL_Reg TYPE_FIELDS[] = {
 	{"armor", Type_Armor},
 	{"build_limit", [](lua_State * lua) {return(Push_Number(lua, Check_Self(lua).BuildLimit));}},
 	{"can_land", [](lua_State * lua) {return(Push_Kind_Flag<AircraftTypeClass>(lua, RTTI_AIRCRAFTTYPE, &AircraftTypeClass::IsLandable));}},
+	{"category", Type_Category},
 	{"cost", [](lua_State * lua) {return(Push_Number(lua, Check_Self(lua).Cost));}},
 	{"deploys_into", Type_Deploys_Into},
 	{"deploys_to_fire", [](lua_State * lua) {return(Push_Kind_Flag<UnitTypeClass>(lua, RTTI_UNITTYPE, &UnitTypeClass::IsDeployToFire));}},

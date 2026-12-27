@@ -348,6 +348,7 @@ void GameHostClass::Add_Types(lua_State * lua)
 	LuaApi::Add_Team_Types(lua);
 	LuaApi::Add_Trigger_Types(lua);
 	LuaApi::Add_Unit_Types(lua);
+	LuaApi::Add_World_Types(lua);
 }
 
 
@@ -360,6 +361,7 @@ void GameHostClass::Add_Functions(lua_State * lua)
 	LuaApi::Add_Super_Functions(lua);
 	LuaApi::Add_Team_Functions(lua);
 	LuaApi::Add_Trigger_Functions(lua);
+	LuaApi::Add_World_Functions(lua);
 }
 
 
@@ -712,7 +714,11 @@ bool Before_Superweapon(SuperClass const & super, Cell const & cell)
 }
 
 
-bool Before_Crate(FootClass const & object, Cell const & cell)
+/// <summary>
+/// Asks the scripts if the unit may pick up the crate, and what is in it.
+/// </summary>
+/// <param name="content">Receives the content that a script chose, and is unchanged otherwise.</param>
+bool Before_Crate(FootClass const & object, Cell const & cell, CrateType & content)
 {
 	if (!Is_Wanted(Script::EventKind::BEFORE_CRATE)) {
 		return(true);
@@ -721,7 +727,17 @@ bool Before_Crate(FootClass const & object, Cell const & cell)
 	event.Fields.emplace_back("house", Script::HouseType{object.House->HeapID});
 	event.Fields.emplace_back("object", Script::ObjectType{object.Fetch_ID()});
 	event.Fields.emplace_back("cell", To_Cell(cell));
-	return(Is_Allowed(Runtime->Decide(event), *object.House));
+	Script::DecisionType const decision = Runtime->Decide(event);
+	if (!decision.Choice.empty()) {
+		for (int crate = CRATE_FIRST; crate < CRATE_COUNT; crate++) {
+			if (stricmp(CrateNames[crate], decision.Choice.c_str()) == 0) {
+				content = CrateType(crate);
+				return(Is_Allowed(decision, *object.House));
+			}
+		}
+		DebugString("Lua: there is no crate content named '%s'\n", decision.Choice.c_str());
+	}
+	return(Is_Allowed(decision, *object.House));
 }
 
 

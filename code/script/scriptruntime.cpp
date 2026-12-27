@@ -666,6 +666,7 @@ DecisionType RuntimeClass::ImplClass::Decide(EventType const & event, int amount
 		}
 		ModifiersType changes;
 		changes.HasAmount = event.Kind == EventKind::BEFORE_DAMAGE || event.Kind == EventKind::BEFORE_BUILD;
+		changes.HasChoice = event.Kind == EventKind::BEFORE_CRATE;
 		ModifiersType * const outer = std::exchange(Modifiers, &changes);
 		bool const finished = Run_Handler(handler, &event, nullptr);
 		Modifiers = outer;
@@ -676,12 +677,16 @@ DecisionType RuntimeClass::ImplClass::Decide(EventType const & event, int amount
 			if (total.Reason.empty()) {
 				total.Reason = changes.Reason;
 			}
+			if (total.Choice.empty()) {
+				total.Choice = changes.Choice;
+			}
 		}
 	}
 	InlineDepth--;
 
 	decision.IsCanceled = total.IsCanceled;
 	decision.Reason = std::move(total.Reason);
+	decision.Choice = std::move(total.Choice);
 	std::int64_t const base = std::clamp<std::int64_t>(amount + total.Add, 0, LIMIT);
 	std::int64_t const percent = std::clamp<std::int64_t>(100 + total.Percent, 0, LIMIT);
 	decision.Amount = int(std::min<std::int64_t>(base * percent / 100, INT_MAX));

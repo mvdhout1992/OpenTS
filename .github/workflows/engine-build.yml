@@ -121,6 +121,7 @@ jobs:
           cp thirdparty/miniaudio/LICENSE artifact/OpenTS_THIRD_PARTY_LICENSES/miniaudio.txt
           cp thirdparty/licenses/stb-vorbis.txt artifact/OpenTS_THIRD_PARTY_LICENSES/stb-vorbis.txt
           cp thirdparty/licenses/lzo.txt artifact/OpenTS_THIRD_PARTY_LICENSES/lzo.txt
+          cp thirdparty/licenses/lua.txt artifact/OpenTS_THIRD_PARTY_LICENSES/lua.txt
           cat thirdparty/musl/COPYRIGHT thirdparty/licenses/musl-fdlibm.txt \
               > artifact/OpenTS_THIRD_PARTY_LICENSES/musl.txt
           cat thirdparty/licenses/khronos-vulkan-notice.txt \

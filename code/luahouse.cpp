@@ -27,6 +27,7 @@
 #include "session.h"
 #include "techno.h"
 #include "techtype.h"
+#include "utracker.h"
 
 namespace LuaApi
 {
@@ -34,6 +35,7 @@ namespace LuaApi
 namespace {
 
 constexpr int MAX_MESSAGE_FRAMES = 100000;
+constexpr int MAX_PLAN = 500;
 
 bool Is_Playing(HouseClass const & house)
 {
@@ -351,6 +353,133 @@ int House_Next_Building(lua_State * lua)
 }
 
 
+int House_Can_Build(lua_State * lua)
+{
+	TechnoTypeClass const * const type = Check_Type(lua, 2);
+	HouseClass const * const house = Check_House(lua, 1);
+	return(Push_Result(lua, !house->IsDefeated && house->Can_Build(type, false, false) > 0));
+}
+
+
+// A radar building that is switched on and has power, or free radar from the map.
+int House_Has_Radar(lua_State * lua)
+{
+	HouseClass const * const house = Check_House(lua, 1);
+	Script::Charge(lua, Buildings.Count() / 4);
+	bool hasradar = Scen->IsFreeRadar;
+	for (int index = 0; index < Buildings.Count() && !hasradar; index++) {
+		BuildingClass const * const building = Buildings[index];
+		hasradar = building->House == house && building->IsActive && !building->IsInLimbo && building->Class->IsRadar
+			&& building->IsOn && building->StunDuration == 0 && house->Power_Fraction() >= 1;
+	}
+	return(Push_Result(lua, hasradar));
+}
+
+
+int House_Factory_Count(lua_State * lua)
+{
+	TechnoTypeClass const * const type = Check_Type(lua, 2);
+	lua_pushinteger(lua, Check_House(lua, 1)->Production.Factory_Count(type->Production_Queue()));
+	return(1);
+}
+
+
+// What a computer house has chosen to build next in the queue that this type uses.
+int House_AI_Choice(lua_State * lua)
+{
+	TechnoTypeClass const * const type = Check_Type(lua, 2);
+	Push_Type(lua, Check_House(lua, 1)->Production.Choice(type->Production_Queue()));
+	return(1);
+}
+
+
+// How dangerous the computer thinks that the area around the cell is for this house.
+int House_Threat(lua_State * lua)
+{
+	Cell const cell = Check_Cell(lua, 2);
+	lua_pushinteger(lua, Map.Cell_Threat(cell, *Check_House(lua, 1)));
+	return(1);
+}
+
+
+int Push_Total(lua_State * lua, UnitTrackerClass * (*read)(HouseClass const & house, RTTIType kind))
+{
+	TechnoTypeClass const * const type = Check_Type(lua, 2);
+	UnitTrackerClass * const tracker = read(*Check_House(lua, 1), type->Fetch_RTTI());
+	int const index = type->Fetch_Heap_ID();
+	lua_pushinteger(lua, tracker != nullptr && index >= 0 && index < tracker->Get_Unit_Count() ? tracker->Get_All_Totals()[index] : 0);
+	return(1);
+}
+
+
+int House_Total_Built(lua_State * lua)
+{
+	return(Push_Total(lua, [](HouseClass const & house, RTTIType kind) {
+		switch (kind) {
+			case RTTI_AIRCRAFTTYPE: return(house.AircraftTotals);
+			case RTTI_BUILDINGTYPE: return(house.BuildingTotals);
+			case RTTI_INFANTRYTYPE: return(house.InfantryTotals);
+			default:                return(house.UnitTotals);
+		}
+	}));
+}
+
+
+int House_Total_Destroyed(lua_State * lua)
+{
+	return(Push_Total(lua, [](HouseClass const & house, RTTIType kind) {
+		switch (kind) {
+			case RTTI_AIRCRAFTTYPE: return(house.DestroyedAircraft);
+			case RTTI_BUILDINGTYPE: return(house.DestroyedBuildings);
+			case RTTI_INFANTRYTYPE: return(house.DestroyedInfantry);
+			default:                return(house.DestroyedUnits);
+		}
+	}));
+}
+
+
+int House_Total_Captured(lua_State * lua)
+{
+	return(Push_Total(lua, [](HouseClass const & house, RTTIType kind) {
+		return(kind == RTTI_BUILDINGTYPE ? house.CapturedBuildings : static_cast<UnitTrackerClass *>(nullptr));
+	}));
+}
+
+
+// Without a cell, the computer picks the place itself. Without a position, the building comes last.
+int House_Add_To_Plan(lua_State * lua)
+{
+	bool const hascell = !lua_isnoneornil(lua, 3);
+	Cell const cell = hascell ? Check_Cell(lua, 3) : Cell(0, 0);
+	TechnoTypeClass const * const type = Check_Type(lua, 2);
+	HouseClass * const house = Check_House(lua, 1);
+	int const count = house->Base.Nodes.Count();
+	int const position = lua_isnoneornil(lua, 4) ? count + 1 : Check_Range(lua, 4, 1, count + 1);
+	if (type->Fetch_RTTI() != RTTI_BUILDINGTYPE) {
+		return(luaL_error(lua, "%s is not a building", type->Name()));
+	}
+	Begin_Change(lua, "add_to_plan", house->HeapID, std::string(type->Name()) + " " + std::to_string(position));
+	if (count >= MAX_PLAN) {
+		return(Push_Result(lua, false));
+	}
+	BaseNodeClass const node(StructType(type->Fetch_Heap_ID()), cell);
+	return(Push_Result(lua, position > count ? house->Base.Nodes.Add(node) : house->Base.Nodes.Insert(position - 1, node)));
+}
+
+
+int House_Remove_From_Plan(lua_State * lua)
+{
+	int const position = Script::Check_Int(lua, 2);
+	HouseClass * const house = Check_House(lua, 1);
+	Begin_Change(lua, "remove_from_plan", {house->HeapID, position});
+	if (position < 1 || position > house->Base.Nodes.Count()) {
+		return(Push_Result(lua, false));
+	}
+	house->Base.Nodes.Delete_Index(position - 1);
+	return(Push_Result(lua, true));
+}
+
+
 // Every machine runs this, but only the house's own player sees the text.
 int House_Show_Message(lua_State * lua)
 {
@@ -390,13 +519,18 @@ constexpr luaL_Reg GAME_FUNCTIONS[] = {
 };
 
 constexpr luaL_Reg METHODS[] = {
+	{"add_to_plan", House_Add_To_Plan},
+	{"ai_choice", House_AI_Choice},
 	{"base_cell", House_Base_Cell},
 	{"base_plan", House_Base_Plan},
 	{"build_time", House_Build_Time},
+	{"can_build", House_Can_Build},
 	{"cost", House_Cost},
 	{"count", House_Count},
 	{"defeat", House_Defeat},
 	{"enemy", House_Enemy},
+	{"factory_count", House_Factory_Count},
+	{"has_radar", House_Has_Radar},
 	{"hunt", House_Hunt},
 	{"is_ally", House_Is_Ally},
 	{"kills", House_Kills},
@@ -407,6 +541,7 @@ constexpr luaL_Reg METHODS[] = {
 	{"player_name", House_Player_Name},
 	{"power_drain", House_Power_Drain},
 	{"power_output", House_Power_Output},
+	{"remove_from_plan", House_Remove_From_Plan},
 	{"reveal_map", House_Reveal_Map},
 	{"score", House_Score},
 	{"sell_all", House_Sell_All},
@@ -416,6 +551,10 @@ constexpr luaL_Reg METHODS[] = {
 	{"set_cost", House_Set_Cost},
 	{"show_message", House_Show_Message},
 	{"shroud_map", House_Shroud_Map},
+	{"threat", House_Threat},
+	{"total_built", House_Total_Built},
+	{"total_captured", House_Total_Captured},
+	{"total_destroyed", House_Total_Destroyed},
 	{"win", House_Win},
 	{nullptr, nullptr},
 };

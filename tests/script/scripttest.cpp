@@ -1412,6 +1412,31 @@ TEST_CASE("an event without a number can only be canceled")
 }
 
 
+TEST_CASE("before_crate lets a handler choose the content, and no other event does")
+{
+	EventType event;
+	event.Kind = EventKind::BEFORE_CRATE;
+	MatchType match({
+		{"a.lua", "on('before_crate', function(e) e:choose('Money') end)"},
+		{"b.lua", "on('before_crate', function(e) e:choose('Veteran') e:choose('Gas') end, { priority = 1 })"}});
+	CHECK(match.Runtime->Decide(event).Choice == "Veteran");
+
+	MatchType other({{"t.lua", "on('before_build', function(e) e:choose('Money') end)"}});
+	CHECK(other.Runtime->Before_Build(0, "TANK", 5).Choice.empty());
+	CHECK(other.Host.Has_Line("this event has nothing to choose"));
+}
+
+
+TEST_CASE("a script for a newer game stops the match with a clear message")
+{
+	MatchType fits({{"t.lua", "game.require_version(game.api_version)"}});
+	CHECK(fits.IsLoaded);
+	MatchType newer({{"t.lua", "game.require_version(game.api_version + 1)"}});
+	CHECK_FALSE(newer.IsLoaded);
+	CHECK(Contains(newer.Error, "this script needs version " + std::to_string(API_VERSION + 1)));
+}
+
+
 TEST_CASE("a sold object's data is there for the handler")
 {
 	MatchType match({{"t.lua", R"(

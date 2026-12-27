@@ -19,6 +19,8 @@
 #include <string>
 #include <vector>
 
+#include "crate.hh"
+
 class BuildingClass;
 class CCINIClass;
 class Cell;
@@ -68,7 +70,7 @@ namespace ModScript
 	// These ask the scripts if something may happen, and show the house's own player why not.
 	bool Before_Capture(TechnoClass const & target, FootClass const & source);
 	bool Before_Superweapon(SuperClass const & super, Cell const & cell);
-	bool Before_Crate(FootClass const & object, Cell const & cell);
+	bool Before_Crate(FootClass const & object, Cell const & cell, CrateType & content);
 
 	void Damaged(TechnoClass const & target, TechnoClass const * source, int damage);
 	void Destroyed(TechnoClass const & object, TechnoClass const * source);

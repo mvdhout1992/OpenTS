@@ -19,6 +19,7 @@
 #include "stimer.h"
 #include "timer.h"
 
+#include <string>
 #include <vector>
 
 template<class T> class DynamicVectorClass;
@@ -236,6 +237,7 @@ class Tactical : public IPersistent
 		 * Caption text and map overlays.
 		 */
 		void Set_Caption_Text(int text_id);
+		void Set_Caption_Text(std::string const & text);
 		void Clear_Caption_Text(void);
 		void Draw_Screen_Text(char const * text);
 

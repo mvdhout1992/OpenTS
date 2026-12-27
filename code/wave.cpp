@@ -1126,7 +1126,9 @@ void WaveClass::Build_Wave_Shape(Coord const & source_coord, Coord const & targe
 	WaveShape.Vertices[PolygonShapeStruct::START_LEFT] = WaveStartLeft;
 
 	/// Copy facing
-	Facing = Source->SecondaryFacing;
+	if (Source != NULL) {
+		Facing = Source->SecondaryFacing;
+	}
 }
 
 

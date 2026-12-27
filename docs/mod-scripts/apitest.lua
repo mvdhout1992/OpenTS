@@ -5,6 +5,8 @@
 -- The log has "API TEST name: PASS" or "FAIL" for every test. A test without either line
 -- stopped with an error, which the log shows with its line number.
 
+game.require_version(1)
+
 local tests = {}
 
 local function test(name, run)
@@ -342,6 +344,40 @@ test("houses and rules", function()
     name = me():player_name() ~= "", plan = type(plan) == "table", general = general.refund > 0 and general.ion_cannon_damage > 0,
     superweapon = storm.kind == "ion_cannon" and storm.recharge_time > 0, engineer = rules.type("ENGINEER").is_engineer == true,
     weapon = rules.type("MMCH"):weapon(1).burst >= 1, ai = #rules.ai_triggers() > 0 }
+end)
+
+test("experience and totals", function()
+  local unit = game.object(state.soldier) or spawn("E1", me(), away(4))
+  unit:set_experience(150)
+  unit:loop_sound("CLICKY1")
+  unit:loop_sound()
+  return all { order = { "experience", "rank", "contact", "totals", "can build", "threat" }, experience = unit:experience() == 150,
+    rank = unit:rank() == "veteran", contact = unit:contact() == nil, totals = me():total_built("GAPOWR") >= 0 and me():total_captured("GAPOWR") >= 0,
+    ["can build"] = type(me():can_build("GAPOWR")) == "boolean", threat = me():threat(state.base) >= 0 }
+end)
+
+test("base plan", function()
+  local before = #foe():base_plan()
+  local added = foe():add_to_plan("GAPOWR", nil, 1)
+  local first = foe():base_plan()[1]
+  local removed = foe():remove_from_plan(1)
+  return all { order = { "added", "first", "removed", "same" }, added = added, first = first.type == "GAPOWR",
+    removed = removed, same = #foe():base_plan() == before }
+end)
+
+test("world details", function()
+  local spot, settings = away(11), game.settings()
+  local trees = world.terrain_near(state.base, 64)
+  world.wave(state.base, spot)
+  world.smudge("CRATER01", spot)
+  me():caption("API test")
+  me():caption()
+  me():follow()
+  return all { order = { "theater", "settings", "speed", "campaign", "tile", "trees", "veins", "crates", "tiberium", "category" },
+    theater = type(world.theater()) == "string", settings = type(settings.fog_of_war) == "boolean", speed = game.speed() >= 0,
+    campaign = game.campaign() == nil, tile = spot:tile() ~= nil, trees = #trees == 0 or world.terrain(trees[1].id) ~= nil,
+    veins = type(world.veinholes()) == "table", crates = rules.crates().Money ~= nil, tiberium = rules.tiberium("Riparius").value > 0,
+    category = rules.type("GAPOWR").category ~= nil and #rules.production_categories() > 0 }
 end)
 
 test("defeat", function()

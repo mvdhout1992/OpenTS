@@ -90,7 +90,13 @@ namespace Script
 
 		// The first text that a handler gave when it canceled, or empty.
 		std::string Reason;
+
+		// The first text that a handler gave to e:choose, or empty.
+		std::string Choice;
 	};
+
+	// Raised by one when scripts can use something new, so that they can ask for it.
+	inline constexpr int API_VERSION = 1;
 
 	// What one player can click: the open question and the player's buttons. The numbers name
 	// them in RuntimeClass::Press.

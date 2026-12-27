@@ -59,6 +59,7 @@ constexpr int MAX_LASER_FRAMES = 1000;
 constexpr int MAX_FLASH_SIZE = 63;
 constexpr int MAX_LIGHT_RADIUS = 32;
 constexpr int MAX_CAMERA_SPEED = 5;
+constexpr std::size_t MAX_CAPTION = 63;
 constexpr char const * LIGHT_TYPE = "light";
 
 
@@ -375,6 +376,33 @@ int House_Center_View(lua_State * lua)
 }
 
 
+// The text stays in the middle of the screen until the next call. Without a text, it goes away.
+int House_Caption(lua_State * lua)
+{
+	std::string const text = lua_isnoneornil(lua, 2) ? "" : luaL_checkstring(lua, 2);
+	luaL_argcheck(lua, text.size() <= MAX_CAPTION, 2, "the caption must be at most 63 bytes long");
+	HouseClass const * const house = Check_House(lua, 1);
+	Begin_Change(lua, "caption", house->HeapID, text);
+	if (house == PlayerPtr && TacticalMap != nullptr) {
+		TacticalMap->Set_Caption_Text(text);
+	}
+	return(0);
+}
+
+
+// Without an object, the view stops following.
+int House_Follow(lua_State * lua)
+{
+	TechnoClass * const techno = lua_isnoneornil(lua, 2) ? nullptr : Check_Techno(lua, 2);
+	HouseClass const * const house = Check_House(lua, 1);
+	Begin_Change(lua, "follow", {house->HeapID, techno != nullptr ? techno->Fetch_ID() : 0});
+	if (house == PlayerPtr) {
+		Map.Set_To_Follow(techno);
+	}
+	return(0);
+}
+
+
 int House_Speak(lua_State * lua)
 {
 	std::string const name = luaL_checkstring(lua, 2);
@@ -407,7 +435,9 @@ constexpr luaL_Reg WORLD_FUNCTIONS[] = {
 };
 
 constexpr luaL_Reg HOUSE_METHODS[] = {
+	{"caption", House_Caption},
 	{"center_view", House_Center_View},
+	{"follow", House_Follow},
 	{"play_sound", House_Play_Sound},
 	{"radar_ping", House_Radar_Ping},
 	{"speak", House_Speak},

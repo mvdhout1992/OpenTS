@@ -15,9 +15,11 @@
 
 #include "_map.h"
 #include "aircraft.h"
+#include "ambient.h"
 #include "building.h"
 #include "builtype.h"
 #include "cell.h"
+#include "dbgprint.h"
 #include "foot.h"
 #include "globals.h"
 #include "house.h"
@@ -30,6 +32,7 @@
 #include "techtype.h"
 #include "tiberium.h"
 #include "unit.h"
+#include "voc.h"
 
 #include "mission.hh"
 #include "move.hh"
@@ -443,6 +446,47 @@ int Unit_Empty_Tiberium(lua_State * lua)
 }
 
 
+// The building or unit that it is docked with or talks to by radio.
+int Unit_Contact(lua_State * lua)
+{
+	Push_Techno(lua, Check_Techno(lua, 1)->Contact_With_Whom());
+	return(1);
+}
+
+
+// 100 makes an object veteran and 200 elite.
+int Unit_Experience(lua_State * lua)
+{
+	lua_pushinteger(lua, Check_Techno(lua, 1)->Veterancy.To_Integer());
+	return(1);
+}
+
+
+int Unit_Set_Experience(lua_State * lua)
+{
+	int const percent = Check_Range(lua, 2, 0, 1000);
+	TechnoClass * const techno = Check_Techno(lua, 1);
+	Begin_Change(lua, "set_experience", {techno->Fetch_ID(), percent});
+	techno->Veterancy.Set_Experience(percent / 100.0);
+	return(0);
+}
+
+
+// Every machine runs this, and each plays the sound only when its player is near enough to hear it.
+int Unit_Loop_Sound(lua_State * lua)
+{
+	std::string const name = lua_isnoneornil(lua, 2) ? "" : luaL_checkstring(lua, 2);
+	TechnoClass * const techno = Check_Techno(lua, 1);
+	Begin_Change(lua, "loop_sound", techno->Fetch_ID(), name);
+	VocType const sound = name.empty() ? VOC_NONE : VocClass::From_Name(name.c_str());
+	if (!name.empty() && sound == VOC_NONE) {
+		DebugString("Lua: there is no sound named '%s'\n", name.c_str());
+	}
+	AmbientSounds.Attach(techno, sound);
+	return(0);
+}
+
+
 int Unit_Stun(lua_State * lua)
 {
 	int const frames = Check_Range(lua, 2, 1, 100000);
@@ -686,11 +730,13 @@ constexpr luaL_Reg METHODS[] = {
 	{"can_reach", Unit_Can_Reach},
 	{"clear_route", Unit_Clear_Route},
 	{"cloak", Unit_Cloak},
+	{"contact", Unit_Contact},
 	{"crash", Unit_Crash},
 	{"deploy", Unit_Deploy},
 	{"destination", Unit_Destination},
 	{"distance", Unit_Distance},
 	{"empty_tiberium", Unit_Empty_Tiberium},
+	{"experience", Unit_Experience},
 	{"facing", Unit_Facing},
 	{"fear", Unit_Fear},
 	{"firepower", Unit_Firepower},
@@ -703,6 +749,7 @@ constexpr luaL_Reg METHODS[] = {
 	{"is_prone", Unit_Is_Prone},
 	{"kind", Unit_Kind},
 	{"load", Unit_Load},
+	{"loop_sound", Unit_Loop_Sound},
 	{"max_health", Unit_Max_Health},
 	{"mission", Unit_Mission},
 	{"paradrop", Unit_Paradrop},
@@ -712,6 +759,7 @@ constexpr luaL_Reg METHODS[] = {
 	{"sensor_radius", Unit_Sensor_Radius},
 	{"set_ammo", Unit_Set_Ammo},
 	{"set_armor", Unit_Set_Armor},
+	{"set_experience", Unit_Set_Experience},
 	{"set_fear", Unit_Set_Fear},
 	{"set_firepower", Unit_Set_Firepower},
 	{"set_group", Unit_Set_Group},

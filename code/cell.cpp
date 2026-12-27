@@ -3510,7 +3510,8 @@ bool CellClass::Goodie_Check(FootClass * object)
 		if (Session.Type != GAME_NORMAL && object->House->Class->IsMultiplayPassive) {
 			return(true);
 		}
-		if (!ModScript::Before_Crate(*object, CellID)) {
+		CrateType chosen = CRATE_COUNT;
+		if (!ModScript::Before_Crate(*object, CellID, chosen)) {
 			return(true);
 		}
 
@@ -3663,6 +3664,11 @@ bool CellClass::Goodie_Check(FootClass * object)
 				}
 			}
 #endif
+		}
+
+		if (chosen != CRATE_COUNT) {
+			powerup = chosen;
+			force_mcv = false;
 		}
 
 		/*

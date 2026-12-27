@@ -620,9 +620,25 @@ int Decision_Cancel(lua_State * lua)
 }
 
 
+int Decision_Choose(lua_State * lua)
+{
+	ImplType::ModifiersType & changes = Check_Modifiers(lua);
+	std::string const choice = luaL_checkstring(lua, 2);
+	if (!changes.HasChoice) {
+		return(luaL_error(lua, "this event has nothing to choose"));
+	}
+	luaL_argcheck(lua, !choice.empty() && choice.size() <= MAX_REASON, 2, "the choice must be 1 to 200 bytes long");
+	if (changes.Choice.empty()) {
+		changes.Choice = choice;
+	}
+	return(0);
+}
+
+
 constexpr luaL_Reg DECISION_METHODS[] = {
 	{"add", Decision_Add},
 	{"cancel", Decision_Cancel},
+	{"choose", Decision_Choose},
 	{"percent", Decision_Percent},
 	{nullptr, nullptr},
 };
@@ -923,11 +939,24 @@ int World_Objects_Near(lua_State * lua)
 }
 
 
+// Works while the script loads, so that a script for a newer game stops the match with a clear
+// message instead of an error halfway.
+int Game_Require_Version(lua_State * lua)
+{
+	int const version = Check_Int(lua, 1);
+	if (version > API_VERSION) {
+		return(luaL_error(lua, "this script needs version %d of the script functions, and this game has version %d", version, API_VERSION));
+	}
+	return(0);
+}
+
+
 constexpr luaL_Reg GAME_FUNCTIONS[] = {
 	{"frame", Game_Frame},
 	{"house", Game_House},
 	{"houses", Game_Houses},
 	{"object", Game_Object},
+	{"require_version", Game_Require_Version},
 	{nullptr, nullptr},
 };
 
@@ -1277,6 +1306,8 @@ void Add_Api(lua_State * lua, int script)
 	luaL_setfuncs(lua, functions, 1);
 
 	luaL_newlib(lua, GAME_FUNCTIONS);
+	lua_pushinteger(lua, API_VERSION);
+	lua_setfield(lua, -2, "api_version");
 	lua_setfield(lua, -2, "game");
 	luaL_newlib(lua, WORLD_FUNCTIONS);
 	Add_Area_Functions(lua);

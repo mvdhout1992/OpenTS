@@ -36,6 +36,17 @@ on("destroyed", function(e)
 end)
 ```
 
+### Asking for a version
+
+`game.api_version` is the version of the script functions, now 1. It goes up when scripts can use
+something new. Start a script with the version that it needs:
+
+```lua
+game.require_version(1)
+```
+
+In an older game, the match then does not start and the message names both versions.
+
 ### Keeping data
 
 Only `state` is saved. It holds whole numbers, text, `true`, `false`, and tables of these.
@@ -106,7 +117,7 @@ A house keeps its data for the whole match.
 | `crate_taken` | A unit picks up a crate | `house`, `object`, `cell`, `content` |
 | `before_capture` | Before infantry captures a building or a vehicle | `object`, `house`, `by` |
 | `before_superweapon` | Before a house uses a superweapon | `house`, `name`, `cell` |
-| `before_crate` | Before a unit picks up a crate | `house`, `object`, `cell` |
+| `before_crate` | Before a unit picks up a crate; a handler can choose the content | `house`, `object`, `cell` |
 | `area_entered`, `area_left` | A unit enters or leaves an area of this script; see [Areas](#areas) | `area`, `object`, `house` |
 | `promoted` | An object becomes veteran or elite during the match | `object`, `house`, `rank` |
 | `entered_transport`, `left_transport` | A unit gets into or out of a transport | `object`, `transport`, `house` |
@@ -207,6 +218,11 @@ A handler of `before_capture`, `before_superweapon` or `before_crate` can only c
   run over instead. Captures by map triggers and `:set_owner()` do not ask.
 - A refused superweapon stays ready. Switching the firestorm defense off does not ask.
 - A refused crate stays on the map, and the unit walks over it.
+
+A `before_crate` handler can also call `e:choose(content)` with a name from the `[Powerups]` section,
+such as `"Money"` or `"Veteran"`. The crate then holds that instead of a random content. The first
+choice counts when several handlers choose. A name that does not exist is written to the debug log,
+and the content stays random.
 
 ```lua
 on("before_superweapon", function(e)
@@ -389,10 +405,21 @@ functions that `apitest.lua` tries.
 | `house:shroud_map()` | Hides the map again; `false` for a house that always sees the whole map |
 | `house:base_plan()` | What a computer house builds, in order: a list of tables with `type`, `cell` and `built` |
 | `house:next_building()` | The first entry of that list that is not built, or `nil` |
+| `house:add_to_plan(type, cell, position)` | Adds a building to that list; without a cell the computer picks the place, and without a position it comes last |
+| `house:remove_from_plan(position)` | `true` when the list had such an entry; the first is 1 |
+| `house:ai_choice(type)` | What a computer house builds next in the queue that the type uses, or `nil` |
+| `house:can_build(type)` | `true` when the house has what it needs to build the type |
+| `house:factory_count(type)` | How many factories the house has for that type's queue |
+| `house:total_built(type)`, `:total_destroyed(type)`, `:total_captured(type)` | How many of the type the house has built, destroyed and captured so far; only buildings are counted as captured |
+| `house:has_radar()` | `true` with a powered radar building or free radar |
+| `house:threat(cell)` | How dangerous the area around the cell is for the house, as the computer counts it; 0 is safe |
 | `house:pause_teams(priority)` | Frees the units of the house's teams below that priority, as when its base needs help |
 | `house:player_name()` | The player's name, as the match shows it |
 | `house:show_message(text, { frames = n, color = h })` | Like `message`, with its own duration, in the color of the house `h` |
 | `game.mode()` | `"campaign"`, `"skirmish"` or `"network"` |
+| `game.speed()` | The speed setting of the match, where 0 is the fastest |
+| `game.campaign()` | The INI name of the campaign, or `nil` outside a campaign |
+| `game.settings()` | A table of `true` and `false`: `fog_of_war`, `shroud_grows`, `tiberium_grows`, `tiberium_spreads`, `harvester_truce`, `bridges_destroyable`, `meteorites`, `ion_storms`, `visceroids`, `alliances_fixed`, `bases` |
 
 A type is an INI name or a value from `rules.type`. An unknown name raises an error.
 
@@ -438,6 +465,9 @@ The difficulty and the country set the percentages that a house starts with, so 
 | `aircraft:paradrop()` | Drops one soldier from an aircraft in the air; `true` when it jumped |
 | `object:tiberium()`, `:tiberium_value()` | The Tiberium in it: a table of amounts by name, and the credits it is worth |
 | `unit:empty_tiberium()` | Removes that Tiberium and returns the amount |
+| `object:experience()`, `:set_experience(n)` | 100 is veteran and 200 is elite; the rules set the maximum |
+| `object:contact()` | The building or unit that it is docked with, or `nil` |
+| `object:loop_sound(name)` | Plays a sound again and again at the object, for players near enough to hear it; without a name, it stops |
 
 `teleport` returns `false` when the cell is blocked, or when the unit is in a transport, in the
 air, underground, or still inside a factory. A unit that moved has lost its earlier orders.
@@ -468,6 +498,7 @@ Call `house:produce` with the same type to continue a paused production.
 | `building:is_gate_open()`, `:open_gate()` | `false` for a building that is not a gate |
 | `building:rally_point()`, `:set_rally_point(cell)` | Where new units go |
 | `building:undeploy()` | `true` when it is turning back into a vehicle |
+| `building:searchlight()`, `:set_searchlight(mode)` | `"still"`, `"sweep"`, `"circle"` or `"follow"`; `nil` or `false` for a building without a searchlight |
 
 ### Teams
 
@@ -512,6 +543,15 @@ trigger more likely, and it changes as its teams do well or badly.
 | `cell:destroy_wall()` | `true` when there was a wall |
 | `cell:place_wall(type, house)` | `true` when the wall stands there; the type is the wall's building type |
 | `cell:overlay()` | The name of the wall, crate, Tiberium or other overlay there, or `nil` |
+| `cell:tile()` | A table with the terrain tile's `id`, `name`, `allows_burrowing` and `allows_tiberium` |
+| `cell:tunnel_exit()` | The other end of the tunnel that starts there, or `nil` |
+| `world.theater()` | The theater, such as `"TEMPERATE"` or `"SNOW"` |
+| `world.terrain_near(cell, radius)` | The trees and other terrain objects within up to 64 cells, ordered by ID |
+| `world.terrain(id)` | The terrain object with that ID, or `nil` when it is gone |
+| `terrain:type()`, `:cell()`, `:is_valid()` | The terrain object's properties |
+| `terrain:burn()`, `:destroy()` | `true` when it caught fire or falls; some terrain is immune |
+| `world.veinholes()` | A list of tables with each veinhole's `cell`, `veins` and `health` |
+| `world.grow_veins(cell)`, `world.shrink_veins(cell)` | One step for the veinhole on that cell; `true` when there is one |
 | `cell:damage_bridge()` | `true` when the bridge was hit; one call can leave it standing |
 | `cell:repair_bridge()` | `true` when there was a broken bridge to repair |
 | `cell:crack_ice()` | The first call cracks the ice and the next one breaks it |
@@ -562,7 +602,7 @@ not have is skipped for that player.
 
 | Value | Fields and methods |
 | --- | --- |
-| Type | `name`, `kind`, `cost`, `max_health`, `armor`, `speed`, `sight`, `ammo`, `passengers`, `tech_level`, `build_limit`, `flight_level`, `deploys_into`, `prerequisites()`, `weapon(slot)` |
+| Type | `name`, `kind`, `cost`, `max_health`, `armor`, `speed`, `sight`, `ammo`, `passengers`, `tech_level`, `build_limit`, `flight_level`, `deploys_into`, `category`, `prerequisites()`, `weapon(slot)` |
 | Any type | Also `is_selectable`, `is_target`, `is_immune`, `is_crushable` |
 | Infantry type | Also `is_engineer`, `is_cyborg`, `is_agent`, `is_hijacker`, `is_civilian`, `is_jumpjet`; other types have `nil` there |
 | Vehicle type | Also `is_harvester`, `is_naval`, `deploys_to_fire`; other types have `nil` there |
@@ -578,6 +618,20 @@ not have is skipped for that player.
 `rules.country(name)` returns a country and `rules.superweapon(name)` a superweapon, or `nil`. A
 country's four bonuses are percentages, and `can_build` reads only the type's `Owner=` line.
 `prerequisites()` lists building names, and group names such as `"POWER"`.
+
+These functions return a plain table, or `nil` for an unknown name:
+
+| Function | Fields |
+| --- | --- |
+| `rules.tiberium(name)` | `name`, `value`, `power`, `growth_delay`, `spread_delay`, `maximum` for one cell |
+| `rules.projectile(name)` | `name`, `turn_rate`, `cluster`, `hits_air`, `hits_ground`, `is_homing`, `is_arcing`, `is_invisible`, `is_inaccurate` |
+| `rules.overlay(name)` | `name`, `is_wall`, `is_crate`, `is_tiberium`, `is_veins`, `is_rock`, `is_explosive` |
+| `rules.terrain(name)` | `name`, `max_health`, `is_flammable`, `is_immune`, `spawns_tiberium`, `is_veinhole` |
+| `rules.smudge(name)` | `name`, `width`, `height`, `is_crater`, `is_scorch` |
+| `rules.debris(name)` | `name`, `duration`, `damage`, `damage_radius`, `is_meteor` |
+| `rules.particle(name)` | `name`, `damage`, `radius`, `wind_effect` |
+| `rules.crates()` | The shares of every crate content by name; a content's chance is its part of the total |
+| `rules.production_categories()` | A list of the names that a type's `category` can have |
 
 Types, weapons and warheads also have `ini(key)`, which reads a value that you add to their section
 of the rules. Start the line with `Lua.`, and leave that out in the script:
@@ -620,10 +674,15 @@ the values it started with.
 | `world.laser(from, to, color, frames)` | Draws a beam that does no damage; the color is a number such as `0xFF0000` |
 | `world.particles(name, cell)` | Starts a particle system from the rules, such as smoke or gas |
 | `world.flash(cell, size)` | A flash of light, with a size from 1 to 63 |
+| `world.wave(from, to, big)` | The shimmer that a laser leaves in the air; it does no damage |
+| `world.debris(name, cell)` | Throws a piece of debris from the rules, which can do the damage that its type has |
+| `world.smudge(name, cell)` | Puts a crater or scorch mark on the ground, where the ground allows one |
 | `world.add_light(cell, { radius = r, brightness = n, red = n, green = n, blue = n })` | A lasting light; `radius` is in cells and the others are percentages from -200 to 200 |
 | `world.light_source(id)` | The light with that `id`, or `nil` |
 | `light:remove()`, `:is_valid()` | Takes the light away |
 | `house:center_view(cell, speed)` | Moves that player's view to the cell; 1 is slow and 5 is fast |
+| `house:follow(object)` | Lets that player's view follow the object; without one, it stops |
+| `house:caption(text)` | Shows up to 63 bytes of text in the middle of that player's screen until the next call; without a text, it goes away |
 | `house:play_sound(name, cell)` | Plays a sound for that house's player only; the cell is optional |
 | `house:speak(name)` | Plays an EVA voice for that house's player only |
 | `house:radar_ping(cell, kind)` | `"combat"`, `"noncombat"`, `"dropzone"`, `"base_attacked"`, `"harvester_attacked"` or `"enemy_sensed"` |

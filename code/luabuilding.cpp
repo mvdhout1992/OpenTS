@@ -15,6 +15,7 @@
 
 #include "_map.h"
 #include "_rules.h"
+#include "blight.h"
 #include "building.h"
 #include "builtype.h"
 #include "cell.h"
@@ -27,6 +28,8 @@
 #include "techtype.h"
 
 #include "prodfail.hh"
+
+#include <iterator>
 
 namespace LuaApi
 {
@@ -358,6 +361,37 @@ int Factory_Cancel(lua_State * lua)
 }
 
 
+constexpr char const * LIGHT_MODES[] = {"still", "sweep", "circle", "follow", nullptr};
+static_assert(std::size(LIGHT_MODES) == LIGHT_BEHAVIOR_COUNT + 1);
+
+
+int Building_Searchlight(lua_State * lua)
+{
+	BuildingClass const * const building = Check_Building(lua, 1);
+	int const mode = building->BuildingLight != nullptr ? building->BuildingLight->Behavior : -1;
+	if (mode < 0 || mode >= LIGHT_BEHAVIOR_COUNT) {
+		lua_pushnil(lua);
+	} else {
+		lua_pushstring(lua, LIGHT_MODES[mode]);
+	}
+	return(1);
+}
+
+
+// Returns false for a building without a searchlight.
+int Building_Set_Searchlight(lua_State * lua)
+{
+	int const mode = luaL_checkoption(lua, 2, nullptr, LIGHT_MODES);
+	BuildingClass * const building = Check_Building(lua, 1);
+	Begin_Change(lua, "set_searchlight", {building->Fetch_ID(), mode});
+	if (building->BuildingLight == nullptr || building->IsInLimbo) {
+		return(Push_Result(lua, false));
+	}
+	building->BuildingLight->Set_Behavior_Type(LightBehaviorType(mode));
+	return(Push_Result(lua, true));
+}
+
+
 constexpr luaL_Reg BUILDING_METHODS[] = {
 	{"add_upgrade", Building_Add_Upgrade},
 	{"is_gate_open", Building_Is_Gate_Open},
@@ -368,9 +402,11 @@ constexpr luaL_Reg BUILDING_METHODS[] = {
 	{"rally_point", Building_Rally_Point},
 	{"remove_upgrade", Building_Remove_Upgrade},
 	{"repair", Building_Repair},
+	{"searchlight", Building_Searchlight},
 	{"sell", Building_Sell},
 	{"set_primary", Building_Set_Primary},
 	{"set_rally_point", Building_Set_Rally_Point},
+	{"set_searchlight", Building_Set_Searchlight},
 	{"turn_off", Building_Turn_Off},
 	{"turn_on", Building_Turn_On},
 	{"undeploy", Building_Undeploy},
