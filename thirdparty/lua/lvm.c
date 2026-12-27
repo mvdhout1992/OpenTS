@@ -340,6 +340,12 @@ void luaV_finishset (lua_State *L, const TValue *t, TValue *key,
       Table *h = hvalue(t);  /* save 't' table */
       tm = fasttm(L, h->metatable, TM_NEWINDEX);  /* get metamethod */
       if (tm == NULL) {  /* no metamethod? */
+#if defined(OPENTS_LUA)  /* its place would follow its address, and with it '#t' */
+        if ((iscollectable(key) && !ttisstring(key)) ||
+            ttislcf(key) || ttislightuserdata(key))
+          luaG_runerror(L, "a table key can't be a %s; use an object's .id",
+                           luaT_objtypename(L, key));
+#endif
         sethvalue2s(L, L->top.p, h);  /* anchor 't' */
         L->top.p++;  /* assume EXTRA_STACK */
         luaH_finishset(L, h, key, val, hres);  /* set new value */

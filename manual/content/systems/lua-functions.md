@@ -88,7 +88,7 @@ The functions in the rest of this page work only inside a handler, except the `r
 | `house:has_radar()` | `true` with a powered radar building or free radar |
 | `house:threat(cell)` | How dangerous the area around the cell is for the house, as the computer counts it; 0 is safe |
 | `house:pause_teams(priority)` | Frees the units of the house's teams below that priority, as when its base needs help |
-| `house:player_name()` | The player's name, as the match shows it |
+| `house:player_name()` | The player's name, or `"Computer"` for a computer house; the same text in every language of the game |
 | `house:show_message(text, { frames = n, color = h })` | Like `message`, with its own duration, in the color of the house `h` |
 | `game.mode()` | `"campaign"`, `"skirmish"` or `"network"` |
 | `game.speed()` | The speed setting of the match, where 0 is the fastest |

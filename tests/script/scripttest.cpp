@@ -409,6 +409,50 @@ TEST_CASE("pairs visits keys in order and refuses objects as keys")
 }
 
 
+// Lua places such keys by their address, which reaches scripts through the length of a list.
+TEST_CASE("objects, tables and functions cannot be stored as table keys")
+{
+	CHECK(Contains(Run("local t = {} t[{}] = 1"), "a table key can't be a table; use an object's .id"));
+	CHECK(Contains(Run("local t = { [print] = 1 }"), "a table key can't be a function"));
+	CHECK(Contains(Run("local t = {} t[function() end] = 1"), "a table key can't be a function"));
+	CHECK(Contains(Run("local t = {} t[game.houses()[1]] = 1"), "a table key can't be a"));
+	CHECK(Contains(Run("local t = setmetatable({}, { __newindex = {} }) t[{}] = 1"), "a table key can't be a table"));
+	CHECK(Run("local t = {} t[game.houses()[1].id] = 1 t.a = 2 t[true] = 3 local n = 0 for k in pairs(t) do n = n + 1 end print(n)") == "3");
+}
+
+
+TEST_CASE("table.sort keeps the order of equal values and leaves the list alone when a comparison fails")
+{
+	CHECK(Run("local t = { 5, 3, 9, 1, 3, 7, 2 } table.sort(t) print(table.concat(t, ' '))") == "1 2 3 3 5 7 9");
+	CHECK(Run("local t = { 5, 3, 9, 1 } table.sort(t, function(a, b) return a > b end) print(table.concat(t, ' '))") == "9 5 3 1");
+	CHECK(Run("local t = {} table.sort(t) t[1] = 4 table.sort(t) print(#t, t[1])") == "1 4");
+	CHECK(Run("local t = { 'b', 'a', 'B' } table.sort(t) print(table.concat(t))") == "Bab");
+	CHECK(Contains(Run("table.sort({ 1, 'a' })"), "attempt to compare"));
+	CHECK(Contains(Run("table.sort({ 1, 2 }, 5)"), "function expected"));
+	CHECK(Contains(Run("table.sort(setmetatable({}, { __len = function() return math.maxinteger end }))"), "too long"));
+
+	// Lists of every length up to 70 and one long list, with many equal keys.
+	CHECK(Run("local seed, bad = 1, 0 "
+		"local function check(n) "
+		"  local t = {} "
+		"  for i = 1, n do seed = (seed * 1103515245 + 12345) % 2147483648 t[i] = { key = seed // 65536 % 7, id = i } end "
+		"  table.sort(t, function(a, b) return a.key < b.key end) "
+		"  if #t ~= n then bad = bad + 1 end "
+		"  for i = 2, n do local a, b = t[i - 1], t[i] "
+		"    if a.key > b.key or a.key == b.key and a.id >= b.id then bad = bad + 1 end end "
+		"end "
+		"for n = 0, 70 do check(n) end check(1000) print(bad)", LimitsType{.HandlerInstructions = 1000000}) == "0");
+
+	MatchType match({{"t.lua", "on('match_start', function() state.t = { 3, 1, 2 } end) "
+		"on('trigger', function() table.sort(state.t, function(a, b) error('stop') end) end) "
+		"on('trigger', function() print(table.concat(state.t, ' ')) end)"}});
+	match.Start();
+	Trigger(match, 1);
+	match.Frame();
+	CHECK(match.Host.Has_Line("3 1 2"));
+}
+
+
 TEST_CASE("text functions follow no locale and find has no patterns")
 {
 	CHECK(Run("print(('MiXed 9'):upper(), ('MiXed 9'):lower())") == "MIXED 9 mixed 9");
@@ -1517,5 +1561,5 @@ TEST_CASE("one match gives the same checksums in every build")
 		MESSAGE(line);
 	}
 	CHECK(match.Host.Lines.empty());
-	CHECK(result == 7100430449239604044ull);
+	CHECK(result == 5171992189504826571ull);
 }

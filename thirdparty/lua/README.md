@@ -15,10 +15,11 @@ different results. The changes below remove the parts of Lua that can differ.
 - text comparison by byte value instead of by locale, and `.` as the decimal point;
 - musl's `pow` for the `^` operator.
 
-Five places in the sources are changed under `#if defined(OPENTS_LUA)`:
+Six places in the sources are changed under `#if defined(OPENTS_LUA)`:
 
 | File | Change |
 | --- | --- |
+| `lvm.c` | An object, table or function used as a new table key raises an error |
 | `lgc.c` | `__mode` is ignored, so no table is weak |
 | `lstring.c` | A string longer than `OPENTS_LUA_MAXSTRING` bytes raises an error |
 | `lobject.c` | A NaN always prints as `nan` |

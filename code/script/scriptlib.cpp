@@ -14,6 +14,7 @@
 #include "script/scriptimpl.h"
 
 #include <algorithm>
+#include <limits>
 #include <string_view>
 
 namespace Script
@@ -95,20 +96,92 @@ int Charged_By_Range(lua_State * lua)
 }
 
 
-lua_CFunction TableConcat, TableInsert, TablePack, TableRemove, TableSort, TableUnpack;
+lua_CFunction TableConcat, TableInsert, TablePack, TableRemove, TableUnpack;
 lua_CFunction StringByte, StringChar, StringFormat, StringLen, StringReverse, StringSub;
 lua_CFunction BaseSelect;
 
 
+// Whether the value at one position of the list belongs before the value at another. The stack
+// holds the table, the script's own comparison or nil, and the list.
+bool Is_Before(lua_State * lua, lua_Integer left, lua_Integer right)
+{
+	bool const hasfunction = !lua_isnil(lua, 2);
+	if (hasfunction) {
+		lua_pushvalue(lua, 2);
+	}
+	lua_rawgeti(lua, 3, left);
+	lua_rawgeti(lua, 3, right);
+	if (!hasfunction) {
+		bool const isbefore = lua_compare(lua, -2, -1, LUA_OPLT) != 0;
+		lua_pop(lua, 2);
+		return(isbefore);
+	}
+	lua_call(lua, 2, 1);
+	bool const isbefore = lua_toboolean(lua, -1) != 0;
+	lua_pop(lua, 1);
+	return(isbefore);
+}
+
+
+/// <summary>
+/// Sorts a list in place. Equal values keep their order, the number of comparisons stays within
+/// what is charged for whatever the list holds, and a failed comparison leaves the list as it was.
+/// </summary>
 int Table_Sort(lua_State * lua)
 {
 	std::int64_t const count = luaL_len(lua, 1);
+	luaL_argcheck(lua, count < std::numeric_limits<int>::max(), 1, "the list is too long");
+	if (!lua_isnoneornil(lua, 2)) {
+		luaL_checktype(lua, 2, LUA_TFUNCTION);
+	}
+	lua_settop(lua, 2);
 	std::int64_t steps = 1;
 	while ((std::int64_t(1) << steps) < count) {
 		steps++;
 	}
 	Charge(lua, count * steps);
-	return(TableSort(lua));
+	if (count < 2) {
+		return(0);
+	}
+
+	lua_createtable(lua, int(count), 0);
+	std::size_t const size = std::size_t(count);
+	std::vector<lua_Integer> order(size);
+	for (std::size_t index = 0; index < size; index++) {
+		order[index] = lua_Integer(index) + 1;
+		lua_geti(lua, 1, order[index]);
+		lua_rawseti(lua, 3, order[index]);
+	}
+
+	std::vector<lua_Integer> merged(size);
+	for (std::size_t width = 1; width < size; width *= 2) {
+		for (std::size_t first = 0; first < size; first += 2 * width) {
+			std::size_t const middle = std::min(first + width, size);
+			std::size_t const last = std::min(first + 2 * width, size);
+			std::size_t left = first;
+			std::size_t right = middle;
+			std::size_t place = first;
+			if (right < last && Is_Before(lua, order[right], order[right - 1])) {
+				while (left < middle && right < last) {
+					bool const isright = Is_Before(lua, order[right], order[left]);
+					merged[place++] = isright ? order[right++] : order[left++];
+				}
+			}
+			while (left < middle) {
+				merged[place++] = order[left++];
+			}
+			while (right < last) {
+				merged[place++] = order[right++];
+			}
+		}
+		order.swap(merged);
+	}
+
+	for (std::size_t index = 0; index < size; index++) {
+		lua_rawgeti(lua, 3, order[index]);
+		lua_seti(lua, 1, lua_Integer(index) + 1);
+	}
+	return(0);
 }
 
 
@@ -364,7 +437,6 @@ void Open_Shared(lua_State * lua)
 	TableInsert = Fetch(lua, "insert");
 	TablePack = Fetch(lua, "pack");
 	TableRemove = Fetch(lua, "remove");
-	TableSort = Fetch(lua, "sort");
 	TableUnpack = Fetch(lua, "unpack");
 	lua_pop(lua, 1);
 

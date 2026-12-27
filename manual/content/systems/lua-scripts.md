@@ -94,7 +94,11 @@ Scripts have `assert`, `error`, `getmetatable`, `ipairs`, `pairs`, `select`, `se
 - `string`: `byte`, `char`, `find`, `format`, `len`, `lower`, `rep`, `reverse`, `sub`, `upper`
 - `table`: `concat`, `insert`, `pack`, `remove`, `sort`, `unpack`
 
-`string.find` looks for exact text and has no patterns. `pairs` visits keys in order: `false`, `true`, numbers, then text. It raises an error when a key is an object or another table; use the object's `.id` as the key.
+`string.find` looks for exact text and has no patterns. `pairs` visits keys in order: `false`, `true`, numbers, then text. It raises an error when a key is a fraction.
+
+An object, a table or a function cannot be a table key, and storing one raises an error. Use an object's or house's `.id` as the key.
+
+`table.sort` keeps the order of values that compare as equal.
 
 ## Limits
 

@@ -300,9 +300,15 @@ int House_Reveal_Map(lua_State * lua)
 }
 
 
+// Uses no text from Language.dll, which can be in another language on another machine.
 int House_Player_Name(lua_State * lua)
 {
-	lua_pushstring(lua, Session.Shown_Name(Check_House(lua, 1)).c_str());
+	HouseClass const * const house = Check_House(lua, 1);
+	if (Session.QuickMatch) {
+		lua_pushfstring(lua, "Player %d", int(house->HeapID) + 1);
+	} else {
+		lua_pushstring(lua, house->Is_Human_Player() ? static_cast<char const *>(house->IniName) : "Computer");
+	}
 	return(1);
 }
 
