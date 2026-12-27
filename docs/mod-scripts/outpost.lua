@@ -1,5 +1,5 @@
 -- An outpost in the middle of the map. The house whose units hold it alone earns money and may
--- call an ion strike on any cell. Engineers can't capture buildings during the first minutes.
+-- call an ion strike on any cell. Engineers can't capture buildings in the first 4500 frames.
 
 local AREA = "outpost"
 local INCOME = 50
@@ -64,6 +64,6 @@ end)
 
 on("before_capture", function(e)
   if game.frame() < PEACE and e.object:kind() == "building" then
-    e:cancel("Buildings can't be captured in the first five minutes")
+    e:cancel("Buildings can't be captured yet")
   end
 end)

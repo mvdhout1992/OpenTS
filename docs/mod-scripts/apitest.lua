@@ -178,7 +178,7 @@ test("effects", function()
   world.animation("TWLT070", state.base)
   world.emp(away(14), 2, 45)
   house:radar_ping(state.base)
-  house:play_sound("GENCLICK")
+  house:play_sound("CLICKY1")
   house:speak("a voice that is not there")
   local before = world.light()
   world.set_light(80)
@@ -206,20 +206,24 @@ test("computer answer", function()
 end)
 
 -- What the events and the hook of the next tests report.
+-- The computer player builds too, so they look only at the player's own house.
+local function mine(e) return e.house.id == state.me end
+
 on("before_build", function(e)
+  if not mine(e) then return end
   if state.refuse then e:cancel("API test: refused") else e:percent(-50) end
 end)
 
 on("production_started", function(e)
-  state.started, state.paid = e.type, e.price
+  if mine(e) then state.started, state.paid = e.type, e.price end
 end)
 
 on("production_cancelled", function(e)
-  state.given_up = e.type
+  if mine(e) then state.given_up = e.type end
 end)
 
 on("superweapon_fired", function(e)
-  state.fired = e.name
+  if mine(e) then state.fired = e.name end
 end)
 
 -- The next three tests need a GDI construction yard, because only a house that may build the type
@@ -258,11 +262,11 @@ end)
 
 for _, name in ipairs { "area_entered", "area_left", "promoted", "entered_transport", "left_transport",
   "alliance_made", "alliance_broken" } do
-  on(name, function(e) state["saw_" .. name] = true end)
+  on(name, function(e) state["saw_" .. name] = state["saw_" .. name] or mine(e) end)
 end
 
 on("before_superweapon", function(e)
-  if state.no_weapons then e:cancel("API test: refused") end
+  if state.no_weapons and mine(e) then e:cancel("API test: refused") end
 end)
 
 test("cause events", function()

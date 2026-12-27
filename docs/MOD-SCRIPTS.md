@@ -211,7 +211,7 @@ A handler of `before_capture`, `before_superweapon` or `before_crate` can only c
 ```lua
 on("before_superweapon", function(e)
   if game.frame() < 9000 then
-    e:cancel("No superweapons in the first ten minutes")
+    e:cancel("Superweapons are not allowed yet")
   end
 end)
 ```
@@ -640,9 +640,9 @@ Nobody gets credit for what the projectile destroys.
 ## Testing the functions
 
 `apitest.lua` tries most of the engine functions in a real match. List it alone under `[Scripts]`,
-start a skirmish against one computer player and wait four minutes. The debug log then has a line
-such as `API TEST passengers: PASS` for every test. A test that has neither `PASS` nor `FAIL`
-stopped with an error, which is in the log too. The last test defeats the computer player.
+start a skirmish against one computer player and wait until that player is defeated, after about
+3,200 frames. The debug log then has a line such as `API TEST passengers: PASS` for every test. A
+test that has neither `PASS` nor `FAIL` stopped with an error, which is in the log too.
 
 ## Testing saved matches
 
