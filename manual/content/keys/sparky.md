@@ -1,7 +1,7 @@
 ---
 key: Sparky
 summary: Buildings knocked down a damage level burn with the fire set, and terrain objects struck catch fire.
-see_also: [OnFire, SmallFire, Wood, Fire]
+see_also: [OnFire, SmallFire, BuildingFlameSpawnBlockFrames, Wood, Fire]
 when_omitted:
   kind: value
   value: "no"
@@ -14,7 +14,7 @@ when_omitted:
 Sparky=yes
 ```
 
-A structure drops a damage level when a hit takes it below half strength, or below the [`ConditionRed`](/keys/conditionred/) fraction. A hit that destroys the structure shows no flames.
+A structure drops a damage level when a hit takes it below half strength, or below the [`ConditionRed`](/keys/conditionred/) fraction. A hit that destroys the structure shows no flames, and neither does one that lands within [`BuildingFlameSpawnBlockFrames`](/keys/buildingflamespawnblockframes/) of the structure last catching fire.
 
 When a hit drops the structure a damage level, each cell of its foundation rolls for a flame, and every flame stays attached to the structure. Each cell picks a whole number from `0` up to 5 plus the structure's width plus its height, in cells:
 

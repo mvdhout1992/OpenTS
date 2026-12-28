@@ -2354,6 +2354,9 @@ class RulesClass
 		// Campaign repairs also apply to structures outside the base plan.
 		bool IsAIRepairBaseNodes;
 
+		// Frames after damage sets a building on fire before damage can add more flames to it.
+		int BuildingFlameSpawnBlockFrames;
+
 		/*
 		 * For each land type, the fraction of full speed each speed type moves at on it, and
 		 * whether it can be built on.

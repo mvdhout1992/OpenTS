@@ -354,6 +354,9 @@ class BuildingClass : public TechnoClass
 
 		bool IsUndeploying; // Sales and undeployment share MISSION_DECONSTRUCTION.
 
+		// While this runs, crossing a damage threshold adds no flames to the building.
+		CDTimerClass<FrameTimerClass> FlameBlockTimer;
+
 		/*---------------------------------------------------------------------
 		**	Constructors, Destructors, and overloaded operators.
 		*/

@@ -288,7 +288,8 @@ BuildingClass::BuildingClass(BuildingTypeClass const * type, HouseClass * house)
 	ProduceCashRemaining(0),
 	IsProduceCashStartupPaid(false),
 	PrimaryCategories(0),
-	IsUndeploying(false)
+	IsUndeploying(false),
+	FlameBlockTimer(0)
 {
 	Create_ID();
 
@@ -2365,6 +2366,9 @@ ResultType BuildingClass::Take_Damage(int & damage, int distance, WarheadTypeCla
 
 				case RESULT_MAJOR:
 					Sound_Effect(Rule->BlowupSound, PositionCoord);
+					if (FlameBlockTimer != 0) {
+						break;
+					}
 					while (*offset != REFRESH_EOL) {
 						Cell cell = Cell(*offset++) + PositionCell;
 						AnimClass * anim = NULL;
@@ -2417,6 +2421,7 @@ ResultType BuildingClass::Take_Damage(int & damage, int distance, WarheadTypeCla
 						*/
 						if (anim) {
 							anim->Attach_To(this);
+							FlameBlockTimer = Rule->BuildingFlameSpawnBlockFrames;
 						}
 					}
 					break;
@@ -9165,6 +9170,7 @@ void BuildingClass::Serialize(SaveStreamClass & stream)
 	stream.Serialize(IsProduceCashStartupPaid);
 	stream.Serialize(PrimaryCategories);
 	stream.Serialize(IsUndeploying);
+	stream.Serialize(FlameBlockTimer);
 }
 
 
@@ -9260,6 +9266,7 @@ void BuildingClass::Compute_CRC(CRCEngine & crc) const
 	crc(IsProduceCashStartupPaid);
 	crc(int(PrimaryCategories));
 	crc(IsUndeploying);
+	crc((int)FlameBlockTimer);
 }
 
 

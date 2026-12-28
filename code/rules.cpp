@@ -627,6 +627,7 @@ RulesClass::RulesClass(void) :
 	ComesNearWaypointDistance(CELL_LEPTON_W * 5),
 	IsCellTagsIgnoreStealth(true),
 	IsAIRepairBaseNodes(false),
+	BuildingFlameSpawnBlockFrames(0),
 	Ground(),
 	CratePowerups{
 		{50},   // CRATE_MONEY
@@ -1131,6 +1132,7 @@ bool RulesClass::Combat_Damage(CCINIClass const & ini)
 		IsTreeTarget = ini.Get_Bool(COMBATDAMAGE, "TreeTargeting", IsTreeTarget);
 		Incoming = ini.Get_MPHType(COMBATDAMAGE, "Incoming", Incoming);
 		CollapseChance = ini.Get_Int(COMBATDAMAGE, "CollapseChance", CollapseChance);
+		BuildingFlameSpawnBlockFrames = ini.Get_Int(COMBATDAMAGE, "BuildingFlameSpawnBlockFrames", BuildingFlameSpawnBlockFrames);
 		return(true);
 	}
 	return(false);
@@ -2767,6 +2769,7 @@ void RulesClass::Serialize(SaveStreamClass & stream)
 	stream.Serialize(ComesNearWaypointDistance);
 	stream.Serialize(IsCellTagsIgnoreStealth);
 	stream.Serialize(IsAIRepairBaseNodes);
+	stream.Serialize(BuildingFlameSpawnBlockFrames);
 	stream.Serialize(Ground);
 	stream.Serialize(CratePowerups);
 	stream.Serialize(MissionControl);
@@ -3268,6 +3271,7 @@ void RulesClass::Compute_CRC(CRCEngine & crc, std::vector<StateHash::Checkpoint>
 	crc(IsTreeTarget);
 	crc((int)Incoming);
 	crc(CollapseChance);
+	crc(BuildingFlameSpawnBlockFrames);
 	checkpoint("[CombatDamage]");
 	Add_Type(crc, UnloadingHarvester);
 	crc((int)PoseDir);
