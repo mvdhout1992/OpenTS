@@ -73,8 +73,9 @@ bool DeploymentConfigClass::Read_File(char const * directory)
 			continue;
 		}
 
+		// This file says where files are searched for, so it cannot bring in others.
 		INIClass ini;
-		ini.Load(file);
+		ini.Load_Alone(INIClass::Read_Text(file), name.c_str());
 		Read_INI(ini);
 
 		DebugString("[DeploymentConfig] Read %s.\n", name.c_str());

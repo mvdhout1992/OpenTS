@@ -93,6 +93,7 @@
 #include "houstype.h"
 #include "incdec.h"
 #include "infatype.h"
+#include "inicompose.h"
 #include "movie.h"
 #include "prodqueue.h"
 #include "scheme.h"
@@ -196,8 +197,51 @@ char const * const ActionName[ACTION_COUNT] = {
  *=============================================================================================*/
 int CCINIClass::Load(FileClass & file, bool withdigest, bool loadcomments)
 {
-	FileStraw straw(file);
-	return(Load(straw, withdigest, loadcomments, file.File_Name()));
+	std::string const text = Read_Text(file);
+	return(Load_Text(text, file.File_Name(), withdigest, loadcomments));
+}
+
+
+/// <summary>
+/// Loads the text of a complete file together with the files its [$Inherit] and [$Include]
+/// sections name, as INIClass::Load_Text does. A digest is checked against the text alone, so
+/// the files it names do not affect it.
+/// </summary>
+/// <returns>0 when nothing was loaded, 1 when the text was, and 2 when it was but its digest
+/// does not match.</returns>
+int CCINIClass::Load_Text(std::string_view text, char const * source, bool withdigest, bool loadcomments)
+{
+	std::vector<INIPart> parts;
+	if (!Compose(text, source, parts)) {
+		return(0);
+	}
+	if (parts.empty()) {
+		return(Load_Alone(text, source, withdigest, loadcomments));
+	}
+
+	int result = 1;
+	if (withdigest) {
+		CCINIClass host;
+		result = host.Load_Alone(text, source, true);
+	}
+
+	Merge(parts);
+	Invalidate_Message_Digest();
+	if (withdigest) {
+		Clear("Digest");
+	}
+	return(result);
+}
+
+
+/// <summary>
+/// Loads text without the files it names. Use this for a file that is to be written back.
+/// </summary>
+/// <returns>0 when nothing was loaded, 1 when the text was, and 2 when it was but its digest
+/// does not match.</returns>
+int CCINIClass::Load_Alone(std::string_view text, char const * source, bool withdigest, bool loadcomments)
+{
+	return(Check_Digest(BASECLASS::Load_Alone(text, source, loadcomments), withdigest));
 }
 
 
@@ -246,8 +290,18 @@ bool Windows_1252_Digest_Matches(INIClass const & ini, unsigned char const * exp
  *=============================================================================================*/
 int CCINIClass::Load(Straw & file, bool withdigest, bool loadcomments, char const * source)
 {
-	int ok = BASECLASS::Load(file, loadcomments, source);
+	return(Check_Digest(BASECLASS::Load(file, loadcomments, source), withdigest));
+}
 
+
+/// <summary>
+/// Compares what was just loaded with the digest it carries, and removes that digest.
+/// </summary>
+/// <param name="ok">What the load returned.</param>
+/// <param name="withdigest">Should the digest be checked?</param>
+/// <returns>What the load returned, or 2 when the digest does not match.</returns>
+int CCINIClass::Check_Digest(int ok, bool withdigest)
+{
 	Invalidate_Message_Digest();
 	if (ok && withdigest) {
 

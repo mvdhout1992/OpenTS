@@ -61,6 +61,7 @@
 #include "builtype.h"
 #include "bullet.h"
 #include "bullettype.h"
+#include "ccinicomp.h"
 #include "cell.h"
 #include "classfactory.h"
 #include "command.h"
@@ -86,6 +87,7 @@
 #include "hover.h"
 #include "infantry.h"
 #include "infatype.h"
+#include "inihost.h"
 #include "init.h"
 #include "ionblast.h"
 #include "ipxmgr.h"
@@ -535,9 +537,12 @@ int CALLBACK WinMain ( HINSTANCE instance , HINSTANCE , char * , int )
 		uidirectory += "ui\\";
 		CDFileClass::Add_Search_Drive(uidirectory.c_str());
 
+		static CCINIComposerClass _composer;
+		INIClass::Set_Composer(&_composer);
+
 		CDFileClass *cfile = new CDFileClass(DeploymentConfig.SettingsFile.c_str());
 
-		ConfigINI.Load(*cfile, false);
+		ConfigHost.Load(ConfigINI, *cfile);
 		Options.ScreenWidth = ConfigINI.Get_Int("Video", "ScreenWidth", Options.ScreenWidth);
 		Options.ScreenHeight = ConfigINI.Get_Int("Video", "ScreenHeight", Options.ScreenHeight);
 
@@ -671,7 +676,7 @@ int CALLBACK WinMain ( HINSTANCE instance , HINSTANCE , char * , int )
 
 			// Left closed, so that saving opens it for writing itself.
 			cfile->Close();
-			ConfigINI.Save(*cfile, false);
+			ConfigHost.Save(ConfigINI, *cfile);
 		}
 
 		cfile->Close();

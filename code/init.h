@@ -36,6 +36,7 @@ int Main_Menu(void);
 bool Allocate_Surfaces(const Rect & hidden_rect, const Rect & composite_rect, const Rect & tile_rect, const Rect & sidebar_rect, bool hidden_first = false);
 
 bool Init_Hotkeys(void);
+int Hotkey_Command_Index(char const * entry);
 void Execute_Command(char const * name);
 void Reset_Selection_Filters(void);
 bool Request_Alliance_Toggle(HouseClass const * house);

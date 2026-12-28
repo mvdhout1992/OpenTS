@@ -144,7 +144,7 @@ namespace MapCapture
 			}
 
 			INIClass ini;
-			ini.Load(file);
+			ini.Load_Alone(INIClass::Read_Text(file), DescriptionPath.c_str());
 
 			if (!Read_Settings(ini)) {
 				return(false);

@@ -41,7 +41,9 @@
 #include "xstraw.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <ctime>
+#include <string>
 
 
 const COLORREF ColorSystem     = RGB(255, 255, 255)|(255<<24);  /// 0xFFFFFFFF
@@ -842,8 +844,8 @@ void Receive_Random_Map_Preview(void)
 
 /// <summary>
 /// Sets the session's scenario information from the scenario list.
-/// An invalid index clears the selection. A missing scenario file leaves the previous
-/// selection unchanged and shows an error message.
+/// An invalid index clears the selection. A scenario file that is missing, or that names a
+/// file it cannot use, leaves the previous selection unchanged and shows an error message.
 /// </summary>
 /// <param name="index">Index into the multiplayer scenario list.</param>
 /// <returns>bool; Was the scenario information set?</returns>
@@ -860,13 +862,22 @@ bool Set_Scenario_Info_From_Index(int index)
 
 	bool unavailable = CCFileClass(Session.Scenarios[index]->Get_Filename()).Is_Available() == false;
 
+	std::string composed;
+	if (!unavailable && !Composed_Scenario_Digest(Session.Scenarios[index]->Get_Filename(), composed)) {
+		unavailable = true;
+	}
+
 	if (unavailable) {
 		WWMessageBox().Process(TXT_UNABLE_READ_SCENARIO, TXT_OK);
 		return(false);
 	}
 
 	strcpy(Session.Options.ScenarioDescription, Session.Scenarios[index]->Description());
-	strcpy(Session.ScenarioDigest, (Session.Scenarios[index])->Get_Digest());
+	if (composed.empty()) {
+		strcpy(Session.ScenarioDigest, (Session.Scenarios[index])->Get_Digest());
+	} else {
+		snprintf(Session.ScenarioDigest, sizeof(Session.ScenarioDigest), "%s", composed.c_str());
+	}
 	strcpy(Session.ScenarioFileName, (Session.Scenarios[index])->Get_Filename());
 	strcpy(Scen->ScenarioName, Session.ScenarioFileName);
 	Session.ScenarioIsOfficial = Session.Scenarios[index]->Get_Official();

@@ -109,6 +109,8 @@ class CCINIClass : public INIClass
 		int Load(FileClass & file, bool withdigest, bool loadcomments = false);
 		int Load(Straw & file, bool withdigest, bool loadcomments = false);
 		int Load(Straw & file, bool withdigest, bool loadcomments, char const * source);
+		int Load_Text(std::string_view text, char const * source, bool withdigest, bool loadcomments = false);
+		int Load_Alone(std::string_view text, char const * source, bool withdigest, bool loadcomments = false);
 		int Save(FileClass & file, bool withdigest) const;
 		int Save(Pipe & pipe, bool withdigest) const;
 
@@ -225,6 +227,7 @@ class CCINIClass : public INIClass
 		int Get_Unique_ID(void) const;
 
 	private:
+		int Check_Digest(int ok, bool withdigest);
 		void Calculate_Message_Digest(void);
 		void Invalidate_Message_Digest(void);
 

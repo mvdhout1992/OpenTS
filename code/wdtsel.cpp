@@ -1230,7 +1230,7 @@ void WorldDominationTour::Write_Map_INI(char const * map_name, char const * pcx1
 	/// affects how the compiler inlines and allocates the rest of the routine.
 	int ok = ifile.Open("WDTMap.ini", 1);
 	INIClass ini;
-	int ok2 = ini.Load(ifile);
+	int ok2 = ini.Load_Alone(INIClass::Read_Text(ifile), "WDTMap.ini");
 	ifile.Close();
 	CDFileClass pfile1(pcx1_file_name);
 	Surface *surf1 = Read_PCX_File(pfile1);

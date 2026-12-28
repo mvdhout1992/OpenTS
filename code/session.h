@@ -484,6 +484,7 @@ class SessionClass
 		//.....................................................................
 		void Read_MultiPlayer_Settings (void);
 		void Write_MultiPlayer_Settings (void);
+		void Put_MultiPlayer_Settings(CCINIClass & ini) const;
 		void Read_Scenario_Descriptions (void);
 		void Free_Scenario_Descriptions(void);
 

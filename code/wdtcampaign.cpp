@@ -29,7 +29,7 @@ int WDT_Get_Campaign_ID(const char * section)
 	CDFileClass file("WDTHist.INI");
 	if (file.Is_Available()) {
 		INIClass ini;
-		ini.Load(file);
+		ini.Load_Alone(INIClass::Read_Text(file), "WDTHist.INI");
 		file.Close();
 		return(ini.Get_Int(section, "CampaignID", -1));
 	}
@@ -76,7 +76,7 @@ Campaign::Campaign(char const *name, CampaignProperties const &props) :
 	CDFileClass file("WDTHist.INI");
 	if (file.Is_Available()) {
 		INIClass ini;
-		ini.Load(file);
+		ini.Load_Alone(INIClass::Read_Text(file), "WDTHist.INI");
 		file.Close();
 		int cycle_id = ini.Get_Int(Name, "CampaignID", -1);
 		CycleID = cycle_id < 0 ? 0 : cycle_id;
@@ -216,6 +216,6 @@ void Campaign::Load_INI(INIClass & ini)
 		file.Close();
 		file.Open("WDTHist.ini");
 	}
-	ini.Load(file);
+	ini.Load_Alone(INIClass::Read_Text(file), "WDTHist.ini");
 	file.Close();
 }

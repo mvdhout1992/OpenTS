@@ -7,6 +7,7 @@ filenames:
   - KEYBOARD.INI
 source_files:
   - code/init.cpp
+  - code/hotkeyini.cpp
   - code/keyboard.h
   - code/options.cpp
 ---
@@ -26,7 +27,7 @@ The game reads the file at startup. A loose `KEYBOARD.INI` in the game directory
 
 A file that holds at least one section header replaces all current bindings. If no `KEYBOARD.INI` is found, or the file has no section header, the current bindings stay. At startup that leaves only the built-in keys described below.
 
-The keyboard dialog saves the bindings the player accepts to a loose `KEYBOARD.INI`, and canceling it discards the changes. Its reset control deletes the loose file at once, even if the dialog is then canceled, and reads `KEYBOARD.INI` again. The bindings are replaced only if the game still finds one, such as a copy inside an archive.
+The keyboard dialog saves the bindings the player accepts to a loose `KEYBOARD.INI`, and canceling it discards the changes. If the file [names other files](/formats/ini-syntax/#settings-and-hotkeys-the-game-saves), the dialog keeps the lines naming them and writes only the commands whose keys changed. A command left without a key is written with the value `0`, so that a file it inherits does not bind the key again. Its reset control deletes the loose file at once, even if the dialog is then canceled, and reads `KEYBOARD.INI` again. The bindings are replaced only if the game still finds one, such as a copy inside an archive.
 
 After reading the file at startup, the game binds Delete to [`DeleteWaypoint`](/commands/deletewaypoint/) and Escape to [`Options`](/commands/options/). If the file binds either key, the built-in command replaces that binding. A key the file gives either command is kept, so that command can have two keys.
 

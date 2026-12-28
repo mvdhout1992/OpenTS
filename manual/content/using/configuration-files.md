@@ -33,3 +33,5 @@ A mod written for Vinifera needs a few edits to these files; [Porting a Vinifera
 A deployment can rename these files in [`OPENTS.INI`](/formats/opents-ini/#the-files-it-reads): the settings file, `UI.INI`, the tutorial file, and the rules, language rules, multiplayer rules, art, AI, sound, theme, and campaign list files together with their expansion copies. `KEYBOARD.INI` and scenario files cannot be renamed.
 
 The game looks for each file in the [search order](/formats/opents-ini/#the-order-files-are-searched-for-in) and uses the first copy it finds. Settings and hotkeys the player saves are written to the first directory in that order, so the saved copy is read ahead of a shipped one.
+
+Any of these files can [bring in others](/formats/ini-syntax/#files-that-name-other-files), so a mod can split its rules over several files or build on a base it does not edit.

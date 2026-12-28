@@ -13,8 +13,12 @@
 
 #pragma once
 
+#include <string>
+
 bool Receive_Remote_File ( char *file_name, unsigned int file_length, unsigned int crc);
 bool Send_Remote_File ( char const *file_name, bool send_to_all, bool show_progress );
 bool Get_Scenario_File_From_Host(char *return_name);
 bool Find_Local_Scenario (char *filename, unsigned int length, char *digest, bool official);
+bool Composed_Scenario_Digest(char const * filename, std::string & digest);
+bool Scenario_Matches_Host(char const * filename, char const * digest);
 bool Get_File_From_Host(char *return_name, bool show_progress);

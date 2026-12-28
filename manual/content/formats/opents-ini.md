@@ -18,7 +18,7 @@ related:
     id: game-data
 ---
 
-`OPENTS.INI` belongs to the deployment and describes how it lays out the game's files. A player's options are kept in a separate settings file, `SUN.INI` unless `Settings` below names another. The game reads `OPENTS.INI` once at startup.
+`OPENTS.INI` belongs to the deployment and describes how it lays out the game's files. A player's options are kept in a separate settings file, `SUN.INI` unless `Settings` below names another. The game reads `OPENTS.INI` once at startup. Unlike other INI files, it cannot [bring in other files](/formats/ini-syntax/#files-that-name-other-files).
 
 ```ini title="OPENTS.INI"
 [Paths]
@@ -103,7 +103,7 @@ The game reads these palettes only from archives it caches at startup, such as `
 CarryScenarioFile=yes
 ```
 
-The game keeps a copy of the scenario file when a mission loads, and restarting the mission reads that copy. With `CarryScenarioFile=yes`, the copy is also stored in every [saved game](/formats/save-games/#what-the-file-holds) of that mission, and a restart after the save is loaded reads it too. With the default, `no`, a save contains no copy, so a restart after loading it reads the scenario file from disk. A generated random map has no file, so its saves contain no copy.
+The game keeps a copy of the scenario file when a mission loads, and restarting the mission reads that copy. With `CarryScenarioFile=yes`, the copy is also stored in every [saved game](/formats/save-games/#what-the-file-holds) of that mission, and a restart after the save is loaded reads it too. With the default, `no`, a save contains no copy, so a restart after loading it reads the scenario file from disk. A generated random map has no file, so its saves contain no copy. Files that the scenario file [names](/formats/ini-syntax/#maps) are not kept.
 
 Turn it on where the scenario file on disk may have changed by the time a save is loaded. A client resuming a save replaces `spawnmap.ini` with a stub, and a restart that reads the stub fails.
 

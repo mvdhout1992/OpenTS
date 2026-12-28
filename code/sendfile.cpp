@@ -38,6 +38,9 @@
 
 #include "always.h"
 
+#include "sendfile.h"
+
+#include "ccfile.h"
 #include "conquer.h"
 #include "cdfile.h"
 #include "dbgprint.h"
@@ -47,9 +50,12 @@
 #include "msgloop.h"
 #include "progress.h"
 #include "session.h"
+#include "shapipe.h"
 #include "stimer.h"
 
 #include <algorithm>
+#include <cstdio>
+#include <string>
 
 bool Receive_Remote_File ( char *file_name, unsigned int file_length, bool show_progress);
 bool Send_Remote_File ( char const *file_name );
@@ -562,9 +568,17 @@ bool Find_Local_Scenario (char *filename, unsigned int length, char *digest, boo
 							/*
 							**	Possible rejection on the basis of digest
 							*/
-							INIClass ini;
-							ini.Load(file);
-							ini.Get_String ("Digest", "1", "No digest here mate. Nope.", digest_buffer, sizeof (digest_buffer) );
+							std::string composed;
+							if (!Composed_Scenario_Digest(Session.Scenarios[index]->Get_Filename(), composed)) {
+								continue;
+							}
+							if (!composed.empty()) {
+								snprintf(digest_buffer, sizeof(digest_buffer), "%s", composed.c_str());
+							} else {
+								INIClass ini;
+								ini.Load(file);
+								ini.Get_String ("Digest", "1", "No digest here mate. Nope.", digest_buffer, sizeof (digest_buffer) );
+							}
 						//}
 	//DebugString("digest = %s, digest_buffer = %s.\n", digest, digest_buffer);
 
@@ -591,4 +605,70 @@ bool Find_Local_Scenario (char *filename, unsigned int length, char *digest, boo
 	**	Couldnt find the scenario locally. Return failure.
 	*/
 	return(false);
+}
+
+
+// Marks a digest as covering a map and the files it names. The digests stored in map files
+// are Base64, which has no such character.
+static char const COMPOSED_DIGEST_MARK = '!';
+
+
+/// <summary>
+/// Computes a digest of what a map that names other files loads as. The digest such a map
+/// stores in its own [Digest] section covers only the map file, so two machines can hold the
+/// same file and still load different maps.
+/// </summary>
+/// <param name="digest">Receives the digest, short enough for Session.ScenarioDigest, or an
+/// empty string when the map names no other file.</param>
+/// <returns>bool; Can the map be loaded? False means a file it names cannot be used.</returns>
+bool Composed_Scenario_Digest(char const * filename, std::string & digest)
+{
+	digest.clear();
+
+	CCFileClass file(filename);
+	std::string const text = INIClass::Read_Text(file);
+	if (!INIClass::Mentions_Files(text)) {
+		return(true);
+	}
+
+	INIClass ini;
+	ini.Load_Text(text, filename);
+	if (!ini.Composition_Fault().empty()) {
+		return(false);
+	}
+	if (!ini.Is_Composed()) {
+		return(true);
+	}
+	ini.Clear("Digest");
+
+	SHAPipe sha;
+	ini.Save(sha);
+	unsigned char hash[20];
+	sha.Result(hash);
+
+	digest = COMPOSED_DIGEST_MARK;
+	for (int index = 0; index < 15; index++) {
+		char byte[3];
+		snprintf(byte, sizeof(byte), "%02x", hash[index]);
+		digest += byte;
+	}
+	return(true);
+}
+
+
+/// <summary>
+/// Checks a map received from the host. A host sends only the map file, so a map that names
+/// other files plays the same only where those files are the same.
+/// </summary>
+/// <param name="digest">The digest the host announced.</param>
+/// <returns>bool; Does the map load as it does for the host? A map the host loads from a
+/// single file always passes.</returns>
+bool Scenario_Matches_Host(char const * filename, char const * digest)
+{
+	if (digest == NULL || *digest != COMPOSED_DIGEST_MARK) {
+		return(true);
+	}
+
+	std::string composed;
+	return(Composed_Scenario_Digest(filename, composed) && composed == digest);
 }

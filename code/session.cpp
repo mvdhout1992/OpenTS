@@ -60,6 +60,7 @@
 #include "deploymentconfig.h"
 #include "gamedirs.h"		// for Search_Files.
 #include "globals.h"
+#include "inihost.h"
 #include "ipxmgr.h"
 #include "language/language.h"
 #include "launcher.h"
@@ -805,6 +806,10 @@ void SessionClass::Read_MultiPlayer_Settings(void)
 	}
 
 	TrapCheckHeap = ConfigINI.Get_Int("MultiPlayer", "CheckHeap", 0);
+
+	CCINIClass loaded;
+	Put_MultiPlayer_Settings(loaded);
+	ConfigHost.Keep(loaded);
 }
 
 
@@ -891,14 +896,24 @@ void SessionClass::Write_MultiPlayer_Settings(void)
 	CDFileClass file(DeploymentConfig.SettingsFile.c_str());
 	{
 		// Save the player's last-used Handle & Color
-		ConfigINI.Put_Int("MultiPlayer", "Color", (int)PrefColor);
-		ConfigINI.Put_HousesType("MultiPlayer", "Side", (HousesType)House);
-		ConfigINI.Put_String("MultiPlayer", "Handle", Handle);
+		Put_MultiPlayer_Settings(ConfigINI);
 
 		// Write the INI data out to a file.
-		ConfigINI.Save(file, false);
+		ConfigHost.Save(ConfigINI, file);
 	}
 }
+
+
+/// <summary>
+/// Stores the player's name, color and side in a database as the settings file records them.
+/// </summary>
+void SessionClass::Put_MultiPlayer_Settings(CCINIClass & ini) const
+{
+	ini.Put_Int("MultiPlayer", "Color", (int)PrefColor);
+	ini.Put_HousesType("MultiPlayer", "Side", (HousesType)House);
+	ini.Put_String("MultiPlayer", "Handle", Handle);
+}
+
 
 /***************************************************************************
  * SessionClass::Read_Scenario_Descriptions -- reads scen. descriptions    *
@@ -1001,6 +1016,11 @@ void SessionClass::Read_Scenario_Descriptions(void)
 	for (std::string const & file_name : Search_Files("*.MPR")) {
 		file.Set_Name(file_name.c_str());
 		ini.Load(file);
+
+		// A map that names a file it cannot use cannot be played.
+		if (!ini.Composition_Fault().empty()) {
+			continue;
+		}
 
 		ini.Get_String("Basic", "Name", "No Name", name_buffer, sizeof(name_buffer) );
 		ini.Get_String("Digest", "1", "No Digest", digest_buffer, sizeof(digest_buffer) );

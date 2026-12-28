@@ -15,7 +15,9 @@
 #include "ccini.h"
 #include "command.h"
 #include "dbgprint.h"
+#include "hotkeyini.h"
 #include "index.h"
+#include "inihost.h"
 #include "init.h"
 #include "keyboard.h"
 #include "language/language.h"
@@ -47,6 +49,18 @@ void Fetch_Bindings(std::vector<UIHotkeyBinding> & bindings)
 }
 
 
+void Fetch_File_Bindings(std::vector<HotkeyBinding> & bindings)
+{
+	std::vector<UIHotkeyBinding> held;
+	Fetch_Bindings(held);
+
+	bindings.clear();
+	for (UIHotkeyBinding const & binding : held) {
+		bindings.push_back({ binding.Key, binding.Command });
+	}
+}
+
+
 class UIKeyboardEngineServiceClass : public UIKeyboardServiceClass
 {
 	public:
@@ -71,11 +85,43 @@ class UIKeyboardEngineServiceClass : public UIKeyboardServiceClass
 
 		virtual void Save(std::vector<UIHotkeyBinding> const & bindings) override
 		{
+			std::vector<HotkeyBinding> before;
+			Fetch_File_Bindings(before);
+
 			HotkeyCommands.Clear();
 			for (UIHotkeyBinding const & binding : bindings) {
 				if (binding.Key != 0 && binding.Command >= 0 && binding.Command < AllCommands.Count()) {
 					HotkeyCommands.Add_Index(binding.Key, AllCommands[binding.Command]);
 				}
+			}
+
+			// A file that names others keeps the lines naming them, and gains only the changes.
+			CCFileClass source("KEYBOARD.INI");
+			INIClass current;
+			INIHostClass host;
+			host.Load(current, source);
+			if (host.Names_Files()) {
+				std::vector<HotkeyBinding> after;
+				Fetch_File_Bindings(after);
+
+				std::vector<HotkeyLine> lines;
+				for (int index = 0; index < current.Entry_Count("Hotkey"); index++) {
+					char const * entry = current.Get_Entry("Hotkey", index);
+					lines.push_back({entry, current.Get_Int("Hotkey", entry, 0), Hotkey_Command_Index(entry)});
+				}
+
+				std::vector<std::string> names;
+				for (int index = 0; index < AllCommands.Count(); index++) {
+					names.push_back(AllCommands[index]->Get_Unique_Name());
+				}
+
+				for (HotkeyLine const & line : Changed_Hotkey_Lines(lines, before, after, names)) {
+					current.Put_Int("Hotkey", line.Name.c_str(), line.Key);
+				}
+
+				CCFileClass file("KEYBOARD.INI");
+				host.Save(current, file);
+				return;
 			}
 
 			CCINIClass ini;

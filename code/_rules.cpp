@@ -16,6 +16,7 @@
 #include "_rules.h"
 
 #include "ccini.h"
+#include "inihost.h"
 
 /***************************************************************************
 **	This holds the rules database. The rules database won't change during the
@@ -27,6 +28,7 @@ CCINIClass AIINI;
 CCINIClass EditorINI;
 
 CCINIClass ConfigINI;
+INIHostClass ConfigHost;
 
 CCINIClass FSRuleINI;
 CCINIClass FSAIINI;

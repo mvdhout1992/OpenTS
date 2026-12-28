@@ -8,6 +8,14 @@ applies_to:
 source_files:
   - code/ini.cpp
   - code/ccini.cpp
+  - code/inicompose.cpp
+  - code/ccinicomp.cpp
+  - code/inihost.cpp
+related:
+  - type: format
+    id: opents-ini
+  - type: using
+    id: porting-vinifera-mods
 ---
 
 A section begins with `[`, ends at the first `]`, and is named by the text between them. An assignment uses the first `=` to separate its key from its value. Whitespace around the key and around the value is removed.
@@ -46,6 +54,76 @@ A repeated section header continues the section already read, and a repeated key
 A replaced key moves to the end of its section. This changes its position in a section read in order, such as a type list.
 
 A repeat within one file is written to the debug log with the file, section and key. The log does not show a value that a later file replaces, so check the later files to find which one set a value.
+
+## Files that name other files
+
+An INI file can bring in other INI files by naming them in two sections. Files under `[$Inherit]` load before the file that names them, so that file overrides them. Files under `[$Include]` load after it and override it.
+
+```ini title="RULES.INI"
+[$Inherit]
+1=mods/base-rules.ini
+
+[$Include]
+1=mods/tanks.ini
+2=mods/balance.ini
+
+[General]
+BuildSpeed=.8
+```
+
+Here a value in `tanks.ini` replaces the one in `RULES.INI`, and a value in `balance.ini` replaces both.
+
+In either section, the file listed last wins. Only the order of the lines counts: the keys, `1` and `2` above, can be anything, but each must differ from the others in its section, because a [repeated key](#repeats-and-later-files) replaces the earlier line. The two sections can stand anywhere in the file. A file brought in this way can name others itself; its own `[$Inherit]` and `[$Include]` files load right before and right after it.
+
+The result is the same as loading each file on top of the last, so keys replaced by a later file also move to the end of their section. The combined file then takes the place of the one that was asked for. A file loaded after it, such as a map loaded after the rules, still overrides everything it brought in.
+
+This works in every INI file a player or mod author supplies, including maps, settings and hotkeys, with one exception: [`OPENTS.INI`](/formats/opents-ini/) is read on its own.
+
+### Which names are accepted
+
+A name is a file name, or folders and a file name separated by `/` or `\`. The game looks for it in the [usual search order](/formats/opents-ini/#the-order-files-are-searched-for-in), then in the MIX archives. The settings file is read before any archive is opened, so the files it names must be loose.
+
+A name with a folder in it starts from each searched folder, not from the folder of the file that names it. These names are refused:
+
+- a full path, a drive letter or a network path;
+- a path with a `.` or `..` step;
+- a name with a character Windows does not allow, a part that starts with a space, or a part that ends in a space or a dot;
+- a device name such as `CON` or `NUL`.
+
+One load has these limits:
+
+| Limit | Value |
+| --- | --- |
+| Files deep, counting from the first file named | 32 |
+| Files brought in, counting a file each time it is named | 256 |
+| Combined size, including the file that was asked for | 16 MiB |
+
+A file that leads back to itself, under any of its names, is also refused.
+
+### When a file cannot be used
+
+If any file named is missing, refused or over a limit, nothing is loaded, not even the file that names it. The debug log says which name was at fault and why. What happens next depends on the file:
+
+- The game does not start when this happens to the rules, art, AI or language rules files, or to the expansion's rules, art or AI file. A language rules expansion file or a [multiplayer rules](/formats/multiplayer-rules/) file is skipped.
+- A map cannot be played, and a loose multiplayer map is left out of the map list.
+- The settings file and `KEYBOARD.INI` are read without the files they name.
+- Any other file is skipped.
+
+### Settings and hotkeys the game saves
+
+Saving settings or hotkeys changes only the player's own file. If that file has either section, the save keeps the section and writes only the values the player changed. Values that came from the other files are not copied into it.
+
+A value in an `[$Include]` file overrides the saved one the next time the game starts, so a player cannot change it from inside the game. When a changed setting is overridden this way, the debug log names the file. Put defaults a player may change in an `[$Inherit]` file.
+
+### Maps
+
+A map can bring in files that hold any of its sections. Keep each packed section, such as `[IsoMapPack5]`, whole in one file, because its lines are read in order and lines from two files would mix.
+
+A map's `[Digest]` covers only the map file itself, and a `[Digest]` in a file it brings in is ignored.
+
+In the game's own network lobby, the host sends a missing map but not the files it names. A player whose copies of those files are missing or give a different result is told that the map cannot be played, and leaves the game. Matches started by a [launch file](/formats/spawn-ini/) are not checked, so the client must supply the same files to every player.
+
+A [copy of the scenario file in a save](/formats/opents-ini/#what-a-save-carries) holds only the map file. Restarting the mission reads the files it names from disk again.
 
 ## Malformed values
 

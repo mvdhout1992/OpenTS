@@ -20,6 +20,7 @@ source_files:
   - code/weapon.cpp
   - code/warhead.cpp
   - code/bullet.cpp
+  - code/inicompose.cpp
 related:
   - type: using
     id: configuration-files
@@ -34,6 +35,18 @@ related:
 Many OpenTS features follow Vinifera and read the same keys, so most settings a Vinifera mod writes for those features work unchanged. The tables below list the settings that need an edit, grouped by file. Each row links the page that gives the accepted values and defaults.
 
 The tables list features that OpenTS implements differently from Vinifera or will not implement. A Vinifera feature OpenTS has not ported has no row; OpenTS ignores its keys.
+
+## Any INI file
+
+OpenTS reads Vinifera's `[$Include]` and `[$Inherit]` sections; see [Files that name other files](/formats/ini-syntax/#files-that-name-other-files).
+
+| In the Vinifera file | Change for OpenTS |
+| --- | --- |
+| Two or more files under `[$Inherit]` that set the same key | List them in the opposite order. In Vinifera the first file listed wins; in OpenTS the last one does. `[$Include]` needs no change, because the last file wins in both. |
+| A list read in order, such as `[InfantryTypes]`, split between a file and one it inherits | Check anything that refers to an entry by its position. Vinifera puts entries that only the inherited file has after the file's own; OpenTS puts them before. |
+| The same file listed twice in one section | Remove the second line. Vinifera loads the file once, at its first place in the list; OpenTS loads it at both. |
+| `[$Include]` in `ART.INI`, with values that must also override `ARTFS.INI` | Name the same files under `[$Include]` in `ARTFS.INI`. Vinifera loads them again after `ARTFS.INI`; OpenTS loads them once, with `ART.INI`, so `ARTFS.INI` overrides them. |
+| A file name with a full path, a drive letter or a `..` step | Move the file into a searched folder and name it from there. OpenTS refuses such names. |
 
 ## UI.INI
 

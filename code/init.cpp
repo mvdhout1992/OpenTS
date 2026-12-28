@@ -122,6 +122,7 @@
 #include "houstype.h"
 #include "incdec.h"
 #include "infatype.h"
+#include "inihost.h"
 #include "inline.h"
 #include "intro.h"
 #include "ion.h"
@@ -156,7 +157,6 @@
 #include "partsys.h"
 #include "png.h"
 #include "queue.h"
-#include "ramfile.h"
 #include "revent.h"
 #include "rndstraw.h"
 #include "rules.h"
@@ -722,6 +722,11 @@ static bool Init_Rules(void)
 	CCINIClass * rules = new CCINIClass;
 	CCFileClass rules_file(DeploymentConfig.RulesFile.c_str());
 	rules->Load(rules_file, false);
+	if (!rules->Composition_Fault().empty()) {
+		DebugString("Failed to load %s!\n", DeploymentConfig.RulesFile.c_str());
+		delete rules;
+		return(false);
+	}
 
 	CCFileClass art_file(DeploymentConfig.ArtFile.c_str());
 
@@ -735,6 +740,10 @@ static bool Init_Rules(void)
 
 	if (art_fs_file.Is_Available() == true) {
 		art_ini.Load(art_fs_file, false);
+		if (!art_ini.Composition_Fault().empty()) {
+			DebugString("Failed to load %s!\n", DeploymentConfig.ArtExpansionFile.c_str());
+			return(false);
+		}
 	}
 
 	if (Addon_Installed(ADDON_FIRESTORM)) {
@@ -792,7 +801,7 @@ static bool Init_Rules(void)
 	if (lang_file.Is_Available() == true) {
 		CCINIClass lang_ini;
 
-		if (lang_ini.Load(lang_file, true) > 1) {
+		if (lang_ini.Load(lang_file, true) > 1 || !lang_ini.Composition_Fault().empty()) {
 			return(false);
 		}
 
@@ -803,6 +812,10 @@ static bool Init_Rules(void)
 
 	CCFileClass ai_file(DeploymentConfig.AIFile.c_str());
 	AIINI.Load(ai_file, true);
+	if (!AIINI.Composition_Fault().empty()) {
+		DebugString("Failed to load %s!\n", DeploymentConfig.AIFile.c_str());
+		return(false);
+	}
 
 	if (Addon_Installed(ADDON_FIRESTORM)) {
 		CCFileClass ai_fs_file(DeploymentConfig.AIExpansionFile.c_str());
@@ -2592,10 +2605,9 @@ static bool Init_Bulk_Data(void)
 static void Init_Keys(void)
 {
 	DebugString("Init_Keys - declarations\n");
-	RAMFileClass file((void *)Keys, strlen((char *)Keys));
 	INIClass ini;
 	DebugString("Init_Keys - Load\n");
-	ini.Load(file);
+	ini.Load_Alone((char const *)Keys, NULL);
 
 	DebugString("Init_Keys - Init fast key\n");
 	FastKey = ini.Get_PKey(true);
@@ -5508,35 +5520,47 @@ static void Init_Commands(void)
 
 
 /// <summary>
+/// Finds the command a KEYBOARD.INI line binds. A ToggleRadar line, from before the radar's
+/// player list was retired, binds Diplomacy.
+/// </summary>
+/// <param name="entry">The name before the equals sign.</param>
+/// <returns>The command's position in the command list, or -1 when there is none.</returns>
+int Hotkey_Command_Index(char const * entry)
+{
+	char const * name = (strcmp(entry, "ToggleRadar") == 0) ? "Diplomacy" : entry;
+
+	for (int index = 0; index < AllCommands.Count(); index++) {
+		if (strcmp(AllCommands[index]->Get_Unique_Name(), name) == 0) {
+			return(index);
+		}
+	}
+	return(-1);
+}
+
+
+/// <summary>
 /// Binds the game commands to the keys named in KEYBOARD.INI.
 /// This routine throws the current key assignments away and rebuilds them from the
-/// player's keyboard file, matching each entry against a command's unique name. A
-/// ToggleRadar entry, from before the radar's player list was retired, binds Diplomacy. When
-/// the file binds one key more than once, the first entry for it is used.
+/// player's keyboard file, matching each entry against a command's unique name. When the file
+/// binds one key more than once, the first entry for it is used.
 /// </summary>
 /// <returns>bool; Was the keyboard file loaded?</returns>
 /// <remarks>The command list must already be built before calling this routine.</remarks>
 bool Init_Hotkeys(void)
 {
-	CCINIClass ini;
+	INIClass ini;
+	INIHostClass host;
 	CCFileClass file("KEYBOARD.INI");
 
-	if (ini.Load(file, false)) {
+	if (host.Load(ini, file)) {
 
 		HotkeyCommands.Clear();
 
 		for (int index = 0; index < ini.Entry_Count("Hotkey"); index++) {
 			const char *entry = ini.Get_Entry("Hotkey", index);
 			int id = ini.Get_Int("Hotkey", entry, 0);
-			const CommandClass *command = NULL;
-			char const * name = (strcmp(entry, "ToggleRadar") == 0) ? "Diplomacy" : entry;
-
-			for (int cindex = 0; cindex < AllCommands.Count(); cindex++) {
-				if (strcmp(AllCommands[cindex]->Get_Unique_Name(), name) == 0) {
-					command = AllCommands[cindex];
-					break;
-				}
-			}
+			int const position = Hotkey_Command_Index(entry);
+			const CommandClass *command = position >= 0 ? AllCommands[position] : NULL;
 
 			if ((command != NULL) && (id != 0)) {
 				// A key bound twice, as when a file keeps ToggleRadar beside Diplomacy, keeps its first binding.

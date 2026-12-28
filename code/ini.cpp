@@ -74,6 +74,7 @@
 #include "b64straw.h"
 #include "cstraw.h"
 #include "dbgprint.h"
+#include "inicompose.h"
 #include "pk.h"
 #include "rect.h"
 #include "trim.h"
@@ -87,6 +88,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+
+INIComposerClass * INIClass::Composer = NULL;
+
 
 /***********************************************************************************************
  * INIClass::Clear -- Clears out a section (or all sections) of the INI data.                  *
@@ -154,8 +158,136 @@ bool INIClass::Clear(char const * section, char const * entry)
  *=============================================================================================*/
 int INIClass::Load(FileClass & file, bool keepcomments)
 {
-	FileStraw fs(file);
-	return(Load(fs, keepcomments, file.File_Name()));
+	std::string const text = Read_Text(file);
+	return(Load_Text(text, file.File_Name(), keepcomments));
+}
+
+
+/// <summary>
+/// Reads the whole of a file, or what is left of one that is already open. The file ends up
+/// open or closed as it was.
+/// </summary>
+/// <returns>The bytes read; none when the file is not available.</returns>
+std::string INIClass::Read_Text(FileClass & file)
+{
+	FileStraw straw(file);
+	std::string text;
+	char block[16 * 1024];
+
+	for (;;) {
+		int const count = straw.Get(block, sizeof(block));
+		if (count > 0) {
+			text.append(block, count);
+		}
+		if (count < (int)sizeof(block)) {
+			return(text);
+		}
+	}
+}
+
+
+/// <summary>
+/// Loads the text of a complete file together with the files its [$Inherit] and [$Include]
+/// sections name: first the inherited files, then the text, then the included files, each
+/// overriding the ones before it. The result merges into what the database already holds.
+/// </summary>
+/// <param name="source">The name the text was read under. Text without one is loaded alone.</param>
+/// <param name="keepcomments">Should comments and layout be kept? They are kept only for text
+/// that names no other file.</param>
+/// <returns>bool; Was a section header found? When any file named cannot be used, the result
+/// is false, the database is unchanged, and Composition_Fault gives the reason.</returns>
+int INIClass::Load_Text(std::string_view text, char const * source, bool keepcomments)
+{
+	std::vector<INIPart> parts;
+	if (!Compose(text, source, parts)) {
+		return(false);
+	}
+	if (parts.empty()) {
+		return(Load_Alone(text, source, keepcomments));
+	}
+	Merge(parts);
+	return(true);
+}
+
+
+/// <summary>
+/// Loads text without the files it names, whose sections stay in the database as ordinary
+/// data. Use this for part of a file, and for a file that is to be written back.
+/// </summary>
+int INIClass::Load_Alone(std::string_view text, char const * source, bool keepcomments)
+{
+	// A BufferStraw of no length reads without limit, so empty text comes from a bare straw.
+	if (text.empty()) {
+		Straw nothing;
+		return(Load(nothing, keepcomments, source));
+	}
+	BufferStraw straw(text.data(), (int)text.size());
+	return(Load(straw, keepcomments, source));
+}
+
+
+/// <summary>
+/// Could loading the text bring in other files? A mention inside a comment also counts.
+/// </summary>
+bool INIClass::Mentions_Files(std::string_view text)
+{
+	return(text.find("[$Inherit]") != std::string_view::npos || text.find("[$Include]") != std::string_view::npos);
+}
+
+
+/// <summary>
+/// Lists the files that loading the text merges, leaving the list empty when it is only the
+/// text itself.
+/// </summary>
+/// <returns>bool; Can the text be loaded? A false result is logged.</returns>
+bool INIClass::Compose(std::string_view text, char const * source, std::vector<INIPart> & parts)
+{
+	Fault.clear();
+	HostGeneration = 0;
+
+	if (Composer == NULL || source == NULL || *source == '\0' || !Mentions_Files(text)) {
+		return(true);
+	}
+	if (!Composer->Compose(text, source, parts, Fault)) {
+		DebugString("INI: %s was not loaded: %s.\n", source, Fault.c_str());
+		return(false);
+	}
+	return(true);
+}
+
+
+void INIClass::Merge(std::vector<INIPart> const & parts)
+{
+	if (SectionList.empty()) {
+		TailComment.clear();
+		Transcoded = 0;
+	}
+
+	for (INIPart const & part : parts) {
+		SourceNames.push_back(part.Name);
+		LoadGeneration = (unsigned)(SourceNames.size() - 1);
+		if (part.IsHost) {
+			HostGeneration = LoadGeneration;
+		}
+		Transcoded += part.Data->Transcoded;
+
+		for (std::unique_ptr<INISection> const & section : part.Data->SectionList) {
+			if (section->Section == INHERIT_SECTION || section->Section == INCLUDE_SECTION) {
+				continue;
+			}
+
+			// A digest covers only the file that holds it.
+			if (!part.IsHost && section->Section == "Digest") {
+				continue;
+			}
+
+			INISection & target = Find_Or_Add_Section(section->Section);
+			target.Generation = LoadGeneration;
+			for (std::unique_ptr<INIEntry> const & entry : section->EntryList) {
+				Store_Entry(target, entry->Entry, entry->Value).Generation = LoadGeneration;
+			}
+		}
+	}
 }
 
 
@@ -222,6 +354,9 @@ int INIClass::Load(Straw & file, bool keepcomments)
 /// when its comments were kept.</returns>
 int INIClass::Load(Straw & ffile, bool keepcomments, char const * source)
 {
+	Fault.clear();
+	HostGeneration = 0;
+
 	bool const merge = !SectionList.empty();
 	if (merge) {
 		keepcomments = false;
@@ -1968,6 +2103,20 @@ void INIClass::Remove_Entry(INISection & section, INIEntry & entry)
 char const * INIClass::Source_Of(INIEntry const & entry) const
 {
 	return(entry.Generation < SourceNames.size() ? SourceNames[entry.Generation].c_str() : "");
+}
+
+
+/// <summary>
+/// Names the file that overrides an entry of the file a composed load was asked for.
+/// </summary>
+/// <returns>The name, or NULL when a value written to that file would take effect.</returns>
+char const * INIClass::Overriding_File(char const * section, char const * entry) const
+{
+	INIEntry const * found = Find_Entry(section, entry);
+	if (!Is_Composed() || found == NULL || found->Generation <= HostGeneration) {
+		return(NULL);
+	}
+	return(Source_Of(*found));
 }
 
 

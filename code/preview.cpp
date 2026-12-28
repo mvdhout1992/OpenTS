@@ -34,6 +34,8 @@
 #include "color.hh"
 
 #include <algorithm>
+#include <string>
+#include <string_view>
 
 
 /// <summary>
@@ -353,49 +355,31 @@ bool MapPreviewClass::Read_PCX_Preview(char const * filename)
 
 /// <summary>
 /// Reads the preview image out of a scenario file.
-/// This routine is used to peek at a scenario without loading it. Only as much of the
-/// file as is needed to reach the map section is parsed, so that browsing a directory
-/// full of scenarios stays cheap.
+/// Only the part of the file ahead of its map section is parsed, unless the scenario names
+/// other files, any of which can supply the image. Such a scenario is loaded in full.
 /// </summary>
 /// <param name="filename">The name of the scenario file to peek into.</param>
 /// <returns>bool; Was a preview image recovered from the file?</returns>
 bool MapPreviewClass::Read_INI_Preview(char const * filename)
 {
 	CCFileClass file(filename);
-	if (file.Is_Available() && file.Open(FileClass::READ)) {
-		int percent_load = 0;
-		char * buffer = NULL;
-
-		while (percent_load < 100) {
-			percent_load += 25;
-
-			int length = percent_load * file.Size() / 100;
-			if (buffer != NULL) {
-				delete [] buffer;
-			}
-			buffer = new char[length + 1];
-			if (buffer == NULL) {
-				return(false);
-			}
-
-			file.Seek(0, 0);
-			file.Read(buffer, length);
-			buffer[length] = '\0';
-
-			char * section = strstr(buffer, "[Map]");
-			if (section != NULL) {
-				section[0] = '\0';
-				CCINIClass ini;
-				BufferStraw straw(buffer, section - buffer - 1);
-				ini.Load(straw, false);
-				bool result = Read_INI(ini);
-				delete [] buffer;
-				return(result);
-			}
-		}
-		delete [] buffer;
+	if (!file.Is_Available()) {
+		return(false);
 	}
-	return(false);
+
+	std::string const text = INIClass::Read_Text(file);
+	CCINIClass ini;
+
+	if (INIClass::Mentions_Files(text)) {
+		return(ini.Load_Text(text, filename, false) != 0 && Read_INI(ini));
+	}
+
+	std::size_t const section = text.find("[Map]");
+	if (section == std::string::npos) {
+		return(false);
+	}
+	ini.Load_Alone(std::string_view(text).substr(0, section), filename, false);
+	return(Read_INI(ini));
 }
 
 

@@ -20,9 +20,11 @@ uses = []
 files = [
     "_bench", "_milsectmr", "_mixfile", "_mono", "_pk", "_rand", "_rect", "_timer", "ahtoi",
     "b64pipe", "b64straw", "base64", "bench", "bfiofile", "blowfish", "blowpipe", "blwstraw",
-    "buff", "buffer", "ccfile", "ccini", "cdfile", "classfactory", "classids", "counter", "crc",
+    "buff", "buffer", "ccfile", "ccini", "ccinicomp", "cdfile",
+    "classfactory", "classids", "counter", "crc",
     "crcpipe", "crcstraw", "cstraw", "data", "dbgprint", "deflate", "file", "file_posix",
-    "file_win", "gamedirs", "gametext", "gametime", "ini", "int", "jshell", "lcw", "lcwpipe",
+    "file_win", "gamedirs", "gametext", "gametime", "hotkeyini", "ini",
+    "inicompose", "inihost", "int", "jshell", "lcw", "lcwpipe",
     "lcwstraw", "link", "load", "lzopipe", "lzostraw", "matrix3d", "milsectmr", "mixfile",
     "mono", "mpmath", "mpu", "mstimer", "obscure", "pipe", "pk", "pkpipe", "pkstraw",
     "quat", "ramfile", "random", "rawfile", "rndstraw", "savefile", "savestream",

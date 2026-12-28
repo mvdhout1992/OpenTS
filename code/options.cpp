@@ -72,6 +72,7 @@
 #include "deploymentconfig.h"
 #include "dsurface.h"
 #include "globals.h"
+#include "inihost.h"
 #include "init.h"
 #include "ipxmgr.h"
 #include "keyboard.h"
@@ -447,6 +448,10 @@ void OptionsClass::Load_Settings(void)
 	SoundLatency = ConfigINI.Get_Int("Audio", "SoundLatency", SoundLatency);
 	DebugString("Emulated sound card latency default = %d\n", SoundLatency);
 
+	INIClass loaded;
+	Put_Settings(loaded);
+	ConfigHost.Keep(loaded);
+
 	DebugString("--------- Complete -------------------------------\n");
 
 	Map.Toggle_Cameo_Text(SidebarCameoText);
@@ -480,44 +485,53 @@ void OptionsClass::Save_Settings (void)
 	/*
 	**	Save Options settings
 	*/
-	ConfigINI.Put_Int("Options", "GameSpeed", GameSpeed);
-	ConfigINI.Put_Int("Options", "Difficulty", Difficulty);
-	ConfigINI.Put_Int("Options", "ScrollMethod", ScrollMethod);
-	ConfigINI.Put_Int("Options", "ScrollRate", ScrollRate);
-	ConfigINI.Put_Bool("Options", "AutoScroll", AutoScroll);
-	ConfigINI.Put_Bool("Options", "BitmapSystemFont", BitmapSystemFont);
-	ConfigINI.Put_Int("Options", "DetailLevel", DetailLevel);
-	ConfigINI.Put_Bool("Options", "SidebarCameoText", SidebarCameoText);
-	ConfigINI.Put_Bool("Options", "SidebarSorting", SidebarSorting);
-	ConfigINI.Put_Bool("Options", "UnitActionLines", ActionLines);
-	ConfigINI.Put_Bool("Options", "ToolTips", ToolTips);
-	ConfigINI.Put_Bool("Options", "AltToRally", AltToRally);
-	ConfigINI.Put_Bool("Options", "SimulateWhileUnfocused", SimulateWhileUnfocused);
-	ConfigINI.Put_Int("Options", "TextBackgroundColor", TextBackgroundColor);
-	ConfigINI.Put_Int("Options", "AutoSaveInterval", AutoSaveInterval);
-	ConfigINI.Put_Int("Video", "ScreenWidth", ScreenWidth);
-	ConfigINI.Put_Int("Video", "ScreenHeight", ScreenHeight);
-	ConfigINI.Put_Bool("Video", "StretchMovies", StretchMovies);
-	ConfigINI.Put_Bool("Video", "Fullscreen", Fullscreen);
-	ConfigINI.Put_Int("Video", "WindowWidth", WindowWidth);
-	ConfigINI.Put_Int("Video", "WindowHeight", WindowHeight);
-	ConfigINI.Put_String("Video", "ScaleMode", (char *)Scale_Mode_Name(ScaleMode));
-	ConfigINI.Put_Bool("Video", "IntegerScaling", IntegerScaling);
-	ConfigINI.Put_Bool("Video", "VSync", VSync);
-	ConfigINI.Put_Int("Video", "Renderer", Renderer);
-	ConfigINI.Put_Int("Video", "CursorScale", CursorScale);
-	ConfigINI.Put_Bool("Video", "SystemCursor", SystemCursor);
-	ConfigINI.Put_Float("Audio", "SoundVolume", SoundVolume);
-	ConfigINI.Put_Float("Audio", "VoiceVolume", VoiceVolume);
-	ConfigINI.Put_Float("Audio", "ScoreVolume", ScoreVolume);
-	ConfigINI.Put_Bool("Audio", "IsScoreRepeat", IsScoreRepeat);
-	ConfigINI.Put_Bool("Audio", "IsScoreShuffle", IsScoreShuffle);
-	ConfigINI.Put_Int("Audio", "SoundLatency", SoundLatency);
+	Put_Settings(ConfigINI);
 
 	/*
 	**	Write the INI data out to a file.
 	*/
-	ConfigINI.Save(file, false);
+	ConfigHost.Save(ConfigINI, file);
+}
+
+
+/// <summary>
+/// Stores the options in a database as the settings file records them.
+/// </summary>
+void OptionsClass::Put_Settings(INIClass & ini) const
+{
+	ini.Put_Int("Options", "GameSpeed", GameSpeed);
+	ini.Put_Int("Options", "Difficulty", Difficulty);
+	ini.Put_Int("Options", "ScrollMethod", ScrollMethod);
+	ini.Put_Int("Options", "ScrollRate", ScrollRate);
+	ini.Put_Bool("Options", "AutoScroll", AutoScroll);
+	ini.Put_Bool("Options", "BitmapSystemFont", BitmapSystemFont);
+	ini.Put_Int("Options", "DetailLevel", DetailLevel);
+	ini.Put_Bool("Options", "SidebarCameoText", SidebarCameoText);
+	ini.Put_Bool("Options", "SidebarSorting", SidebarSorting);
+	ini.Put_Bool("Options", "UnitActionLines", ActionLines);
+	ini.Put_Bool("Options", "ToolTips", ToolTips);
+	ini.Put_Bool("Options", "AltToRally", AltToRally);
+	ini.Put_Bool("Options", "SimulateWhileUnfocused", SimulateWhileUnfocused);
+	ini.Put_Int("Options", "TextBackgroundColor", TextBackgroundColor);
+	ini.Put_Int("Options", "AutoSaveInterval", AutoSaveInterval);
+	ini.Put_Int("Video", "ScreenWidth", ScreenWidth);
+	ini.Put_Int("Video", "ScreenHeight", ScreenHeight);
+	ini.Put_Bool("Video", "StretchMovies", StretchMovies);
+	ini.Put_Bool("Video", "Fullscreen", Fullscreen);
+	ini.Put_Int("Video", "WindowWidth", WindowWidth);
+	ini.Put_Int("Video", "WindowHeight", WindowHeight);
+	ini.Put_String("Video", "ScaleMode", Scale_Mode_Name(ScaleMode));
+	ini.Put_Bool("Video", "IntegerScaling", IntegerScaling);
+	ini.Put_Bool("Video", "VSync", VSync);
+	ini.Put_Int("Video", "Renderer", Renderer);
+	ini.Put_Int("Video", "CursorScale", CursorScale);
+	ini.Put_Bool("Video", "SystemCursor", SystemCursor);
+	ini.Put_Float("Audio", "SoundVolume", SoundVolume);
+	ini.Put_Float("Audio", "VoiceVolume", VoiceVolume);
+	ini.Put_Float("Audio", "ScoreVolume", ScoreVolume);
+	ini.Put_Bool("Audio", "IsScoreRepeat", IsScoreRepeat);
+	ini.Put_Bool("Audio", "IsScoreShuffle", IsScoreShuffle);
+	ini.Put_Int("Audio", "SoundLatency", SoundLatency);
 }
 
 

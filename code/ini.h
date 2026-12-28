@@ -46,6 +46,8 @@
 #include <vector>
 
 class FileClass;
+class INIComposerClass;
+struct INIPart;
 class Pipe;
 class PKey;
 class Straw;
@@ -71,9 +73,28 @@ class INIClass {
 		*/
 		int Load(FileClass & file, bool keepcomments = false);
 		int Load(Straw & file, bool keepcomments = false);
+		int Load_Text(std::string_view text, char const * source, bool keepcomments = false);
+		int Load_Alone(std::string_view text, char const * source, bool keepcomments = false);
 		int Save(FileClass & file) const;
 		int Save(Pipe & file) const;
 		unsigned Transcoded_Lines(void) const {return(Transcoded);}
+
+		static std::string Read_Text(FileClass & file);
+
+		// The sections that name other files. A composed load does not store them.
+		static constexpr char const * INHERIT_SECTION = "$Inherit";
+		static constexpr char const * INCLUDE_SECTION = "$Include";
+		static bool Mentions_Files(std::string_view text);
+
+		// Files load on their own until a composer is set. The caller keeps ownership of it.
+		static void Set_Composer(INIComposerClass * composer) {Composer = composer;}
+
+		// Did the last load merge other files in?
+		bool Is_Composed(void) const {return(HostGeneration != 0);}
+
+		// Why the last load read nothing, or empty when that was not the fault of a file it named.
+		std::string const & Composition_Fault(void) const {return(Fault);}
+		char const * Overriding_File(char const * section, char const * entry) const;
 
 		/*
 		**	Erase all data within this INI file manager.
@@ -240,6 +261,9 @@ class INIClass {
 		INIReadResult Read_Numbers(char const * section, char const * entry, float * values, int count) const;
 		char const * Source_Of(INIEntry const & entry) const;
 
+		bool Compose(std::string_view text, char const * source, std::vector<INIPart> & parts);
+		void Merge(std::vector<INIPart> const & parts);
+
 	private:
 		INISection & Find_Or_Add_Section(std::string_view name, INICommentBlock prefix = INICommentBlock());
 		INIEntry & Store_Entry(INISection & section, std::string_view entry, std::string_view value);
@@ -254,6 +278,13 @@ class INIClass {
 		// diagnostic can name the file a value came from. Generation zero is the engine.
 		std::vector<std::string> SourceNames;
 		unsigned LoadGeneration = 0;
+
+		static INIComposerClass * Composer;
+
+		// The generation of the file a composed load was asked for; zero when the last load was
+		// not composed.
+		unsigned HostGeneration = 0;
+		std::string Fault;
 };
 
 

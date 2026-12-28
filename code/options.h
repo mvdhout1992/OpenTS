@@ -36,6 +36,8 @@
 
 #include "diff.hh"
 
+class INIClass;
+
 class OptionsClass {
 	public:
 		enum {
@@ -67,6 +69,7 @@ class OptionsClass {
 		*/
 		void Load_Settings(void);
 		void Save_Settings(void);
+		void Put_Settings(INIClass & ini) const;
 
 		void Set(void);
 

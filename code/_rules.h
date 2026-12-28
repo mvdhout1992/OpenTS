@@ -14,6 +14,7 @@
 #pragma once
 
 class CCINIClass;
+class INIHostClass;
 class RulesClass;
 
 extern CCINIClass ArtINI;
@@ -22,6 +23,9 @@ extern CCINIClass AIINI;
 extern CCINIClass EditorINI;
 
 extern CCINIClass ConfigINI;
+
+// Loads and saves the settings file whose values ConfigINI holds.
+extern INIHostClass ConfigHost;
 
 extern CCINIClass FSRuleINI;
 extern CCINIClass FSAIINI;

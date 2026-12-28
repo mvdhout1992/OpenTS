@@ -184,6 +184,7 @@
 #include "bench.hh"
 
 #include <algorithm>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -1548,8 +1549,7 @@ static int Load_Held_Scenario_File(CCINIClass & ini, char const * name, bool wit
 {
 	DebugString("Load_Held_Scenario_File - %s read from the held copy (%d bytes)\n", name, Scen->SourceFile.Size());
 
-	BufferStraw straw(Scen->SourceFile.Data(), Scen->SourceFile.Size());
-	return(ini.Load(straw, withdigest, false, name));
+	return(ini.Load_Text(std::string_view(Scen->SourceFile.Data(), Scen->SourceFile.Size()), name, withdigest));
 }
 
 
@@ -1584,8 +1584,7 @@ static int Load_Scenario_File(CCINIClass & ini, char const * name, bool withdige
 	}
 	DebugString("Load_Scenario_File - %s read from the file (%d bytes)\n", name, (int)bytes.size());
 
-	BufferStraw straw(bytes.data(), (int)bytes.size());
-	int result = ini.Load(straw, withdigest, false, file.File_Name());
+	int result = ini.Load_Text(std::string_view(bytes.data(), bytes.size()), file.File_Name(), withdigest);
 	if (result != 0) {
 		Scen->SourceFile.Assign(name, std::move(bytes));
 	}
@@ -2304,8 +2303,9 @@ void Write_Scenario_INI(char const * fname, bool mplayer)
 	*/
 	if (Debug_Map) {
 		if (CCFileClass(fname).Is_Available()) {
+			// Loaded alone, so that the values of the files it names are not written into it.
 			CCFileClass cfile(fname);
-			ini.Load(cfile, true);
+			ini.Load_Alone(INIClass::Read_Text(cfile), fname, true);
 		}
 	}
 
