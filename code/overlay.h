@@ -70,8 +70,9 @@ class OverlayClass : public ObjectClass
 		/*
 		**	File I/O.
 		*/
-		static void Read_INI(CCINIClass const & ini);
+		static bool Read_INI(CCINIClass const & ini);
 		static void Write_INI(CCINIClass & ini);
+		static int Required_INI_Format(void);
 		static void Post_Read_Vein_Fixups(void);
 
 		/*

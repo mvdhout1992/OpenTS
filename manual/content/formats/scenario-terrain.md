@@ -15,6 +15,7 @@ source_files:
   - code/lzopipe.cpp
   - code/lzostraw.cpp
   - code/overlay.cpp
+  - code/overlaypack.cpp
   - code/session.cpp
 related:
   - type: format
@@ -64,7 +65,7 @@ An LZO section is damaged when any of these holds:
 - The section ends partway through a block header or a block's compressed bytes.
 - The data ends partway through a cell's coordinates.
 
-`[IsoMapPack]` and `[IsoMapPack2]` use LCW blocks with the same two-count header. Each block expands to at most 8 KiB and takes at most 10,308 compressed bytes. The read ends at a block that breaks either limit, has a count of zero, or runs out of bytes.
+`[IsoMapPack]` and `[IsoMapPack2]` use LCW blocks with the same two-count header. Each block expands to at most 8 KiB and takes at most 10,308 compressed bytes. The read ends at a block that breaks either limit, has a count of zero, runs out of bytes, or does not expand to the size its header states.
 
 When an `[IsoMapPack]`, `[IsoMapPack2]` or `[IsoMapPack3]` read ends early, the load continues. Cells the read did not reach keep the terrain they had, except for these cells, which become clear ground:
 
@@ -73,6 +74,22 @@ When an `[IsoMapPack]`, `[IsoMapPack2]` or `[IsoMapPack3]` read ends early, the 
 
 ## Overlay packs
 
-`[OverlayPack]` and `[OverlayDataPack]` store each cell's overlay type and overlay frame for the whole 512 by 512 cell grid. Each holds one byte per cell, in rows of increasing Y with X increasing within each row, compressed in LCW blocks and Base64-encoded as `[IsoMapPack]` is. In `[OverlayPack]`, `255` means no overlay.
+`[OverlayPack]` and `[OverlayDataPack]` store each cell's overlay type and overlay frame for the whole 512 by 512 cell grid. Both list the cells in rows of increasing Y with X increasing within each row, compressed in LCW blocks and Base64-encoded as `[IsoMapPack]` is.
 
-The loader reads both sections only when [`NewINIFormat`](/keys/newiniformat/) is above 1, and ignores the bytes for cells outside the playfield. It reads `[OverlayPack]` up to 512,000 decoded bytes and `[OverlayDataPack]` up to 256,000, and drops anything past that.
+[`NewINIFormat`](/keys/newiniformat/) sets the size of an `[OverlayPack]` entry, which holds the overlay type's index, counted from 0. `[OverlayDataPack]` holds one byte per cell in every format. At `NewINIFormat` 1 or below, the loader reads neither section.
+
+| `NewINIFormat` | `[OverlayPack]` entry | No overlay | Highest index |
+| --- | --- | --- | --- |
+| 2 to 4 | 1 byte | `255` | 254 |
+| 5 or above | 2 bytes, little-endian | `65535` | 65534 |
+
+The loader ignores the entries for cells outside the playfield and any data after the last cell. A missing section changes nothing.
+
+Damaged overlay data stops the load with the same error message as damaged terrain, and the debug log names the section. The load stops when either of these holds:
+
+- In any format, a cell in the playfield has the index of an overlay type that does not exist.
+- At `NewINIFormat` 5 or above, a section that is present ends before the last cell or holds a damaged block.
+
+At `NewINIFormat` 2 to 4, a section that ends early does not stop the load. The cells it does not reach get no overlay, or frame 0 when the section is `[OverlayDataPack]`.
+
+When the game writes a map file, it sets `NewINIFormat=5` only if the map has an overlay type with an index above 254, and `NewINIFormat=4` otherwise.

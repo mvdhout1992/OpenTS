@@ -35,6 +35,8 @@
 
 uint32_t LCW_Uncomp(void const * source, void * dest, unsigned long length=0);
 
+bool LCW_Uncomp_Safe(void const * source, int source_size, void * dest, int dest_size);
+
 int LCW_Comp(void const * source, void * dest, int length);
 
 /// <summary>

@@ -46,7 +46,6 @@
 #include "_surface.h"
 #include "_tactica.h"
 #include "anim.h"
-#include "bsurface.h"
 #include "building.h"
 #include "ccini.h"
 #include "cell.h"
@@ -56,9 +55,8 @@
 #include "house.h"
 #include "ini.h"
 #include "inline.h"
-#include "lcwpipe.h"
-#include "lcwstraw.h"
 #include "lightcon.h"
+#include "overlaypack.h"
 #include "overtype.h"
 #include "rules.h"
 #include "savestream.h"
@@ -71,15 +69,18 @@
 #include "tube.h"
 #include "vector.h"
 #include "vein.h"
-#include "xpipe.h"
-#include "xstraw.h"
 
 #include "overlay.hh"
 
 #include <algorithm>
+#include <cstddef>
+#include <vector>
 
 
 char const * const OverlayClass::INI_NAME = "OVERLAY";
+
+static char const * const OVERLAY_PACK = "OverlayPack";
+static char const * const OVERLAY_DATA_PACK = "OverlayDataPack";
 
 HousesType OverlayClass::ToOwn = HOUSE_NONE;
 
@@ -377,147 +378,125 @@ bool OverlayClass::Mark(MarkType mark)
 }
 
 
-/***********************************************************************************************
- * OverlayClass::Read_INI -- Reads the overlay data from an INI file.                          *
- *                                                                                             *
- *    This routine is used to load a scenario's overlay data. The overlay objects are read     *
- *    from the INI file and then created on the map.                                           *
- *                                                                                             *
- * INPUT:   buffer   -- Pointer to the INI file staging buffer.                                *
- *                                                                                             *
- * OUTPUT:  none                                                                               *
- *                                                                                             *
- * WARNINGS:   Requires that all the buildings be placed first, so the scan for assigning wall *
- *             ownership to the nearest building will work.                                    *
- * HISTORY:                                                                                    *
- *   09/01/1994 JLB : Created.                                                                 *
- *   07/24/1995 JLB : Specifically forbid manual crates in multiplayer scenarios.              *
- *=============================================================================================*/
-void OverlayClass::Read_INI(CCINIClass const & ini)
+/// <summary>
+/// Reads the overlay layer of a scenario and places it on the map.
+/// Read the map cells first, since the placement looks at them.
+/// </summary>
+/// <returns>bool; Was the overlay data usable? If not, nothing has been placed. A section that
+/// ends early is refused only in the two byte format; in an older map the cells it does not
+/// reach are left empty.</returns>
+bool OverlayClass::Read_INI(CCINIClass const & ini)
 {
 	if (NewINIFormat > 1) {
+		int const entry_size = Overlay_Entry_Size(NewINIFormat);
+		bool const has_types = ini.Entry_Count(OVERLAY_PACK) > 0;
+		bool const has_frames = ini.Entry_Count(OVERLAY_DATA_PACK) > 0;
 
-		BSurface temp_surface(640, 400, 2);
-		temp_surface.Fill(0);
+		std::vector<unsigned char> const types = Read_Overlay_Section(ini, OVERLAY_PACK, MAP_CELL_TOTAL * entry_size);
+		std::vector<unsigned char> const frames = Read_Overlay_Section(ini, OVERLAY_DATA_PACK, MAP_CELL_TOTAL);
 
-		int len = ini.Get_UUBlock("OverlayPack", temp_surface.Lock(), temp_surface.Get_Width() * temp_surface.Get_Height() * temp_surface.Bytes_Per_Pixel());
+		if (NewINIFormat >= WIDE_OVERLAY_INI_FORMAT) {
+			if (has_types && types.size() < (std::size_t)MAP_CELL_TOTAL * entry_size) {
+				DebugString("[%s] is damaged or ends early: %d of %d bytes were read.\n", OVERLAY_PACK, (int)types.size(), MAP_CELL_TOTAL * entry_size);
+				return(false);
+			}
+			if (has_frames && frames.size() < (std::size_t)MAP_CELL_TOTAL) {
+				DebugString("[%s] is damaged or ends early: %d of %d bytes were read.\n", OVERLAY_DATA_PACK, (int)frames.size(), MAP_CELL_TOTAL);
+				return(false);
+			}
+		}
 
-		if (len > 0) {
-			BufferStraw bpipe(temp_surface.Lock(), len);
-			LCWStraw uncomp(LCWStraw::DECOMPRESS);
-			uncomp.Get_From(&bpipe);
+		for (int y = 0; y < MAP_CELL_H; y++) {
+			for (int x = 0; x < MAP_CELL_W; x++) {
+				int const index = Fetch_Overlay_Entry(types, y * MAP_CELL_W + x, entry_size);
+				if (index >= OverlayTypes.Count() && Map.In_Radar(Cell(x, y))) {
+					DebugString("[%s] gives cell %d,%d overlay type %d, but only %d types exist.\n", OVERLAY_PACK, x, y, index, OverlayTypes.Count());
+					return(false);
+				}
+			}
+		}
 
-			for (int y = 0; y < MAP_CELL_H; y++) {
-				for (int x = 0; x < MAP_CELL_W; x++) {
-					Cell cell(x, y);
+		for (int y = 0; y < MAP_CELL_H; y++) {
+			for (int x = 0; x < MAP_CELL_W; x++) {
+				Cell cell(x, y);
 
-					OverlayType classid = OVERLAY_NONE;
+				/*
+				**	Don't allow placement of overlays on the top or bottom rows of
+				**	the map.
+				*/
+				if (!Map.In_Radar(cell)) continue;
 
-					uncomp.Get(&(char&)classid, sizeof(char));
-					if (classid != OVERLAY_NONE) {
-						classid = OverlayType(classid & 0x00FF);
-					}
+				OverlayType const classid = OverlayType(Fetch_Overlay_Entry(types, y * MAP_CELL_W + x, entry_size));
 
-					if (classid != OVERLAY_NONE && (OverlayTypes[classid]->Get_Image_Data() != NULL || OverlayTypes[classid]->CellAnim)) {
+				if (classid != OVERLAY_NONE && (OverlayTypes[classid]->Get_Image_Data() != NULL || OverlayTypes[classid]->CellAnim)) {
+					unsigned char old_overlay_data = (&Map[cell])->OverlayData;
+					new OverlayClass(OverlayTypes[classid], cell);
 
-						/*
-						**	Don't allow placement of overlays on the top or bottom rows of
-						**	the map.
-						*/
-						if (Map.In_Radar(cell)) {
-							unsigned char old_overlay_data = (&Map[cell])->OverlayData;
-							new OverlayClass(OverlayTypes[classid], cell);
-
-							if ((int)classid == OVERLAY_BRIDGE1 || (int)classid == OVERLAY_BRIDGE2 ||
-								(int)classid == OVERLAY_RAIL_BRIDGE1 || (int)classid == OVERLAY_RAIL_BRIDGE2) {
-								(&Map[cell])->OverlayData = old_overlay_data;
-							}
-						}
+					if (classid == OVERLAY_BRIDGE1 || classid == OVERLAY_BRIDGE2 ||
+						classid == OVERLAY_RAIL_BRIDGE1 || classid == OVERLAY_RAIL_BRIDGE2) {
+						(&Map[cell])->OverlayData = old_overlay_data;
 					}
 				}
 			}
-			temp_surface.Unlock();
 		}
-		temp_surface.Unlock();
 
-		len = ini.Get_UUBlock("OverlayDataPack", temp_surface.Lock(), temp_surface.Get_Width() * temp_surface.Get_Height());
-
-		if (len > 0) {
-			BufferStraw databpipe(temp_surface.Lock(), len);
-			LCWStraw datauncomp(LCWStraw::DECOMPRESS);
-			datauncomp.Get_From(&databpipe);
-
+		if (has_frames) {
 			for (int y = 0; y < MAP_CELL_H; y++) {
 				for (int x = 0; x < MAP_CELL_W; x++) {
 					Cell cell(x, y);
-					unsigned char overlay_data = 0;
-					datauncomp.Get(&(char &)overlay_data, sizeof(char));
-
 					if (Map.In_Radar(cell)) {
-						CellClass *cellptr = &Map[cell];
-						cellptr->OverlayData = overlay_data;
+						std::size_t const index = (std::size_t)y * MAP_CELL_W + x;
+						Map[cell].OverlayData = index < frames.size() ? frames[index] : 0;
 					}
 				}
 			}
-			temp_surface.Unlock();
 		}
-		temp_surface.Unlock();
 	}
 	Process_Deferred_Deletion();
+	return(true);
 }
 
 
 /// <summary>
-/// Stores the map's overlay layer into the INI database.
-/// This routine is used when a scenario is saved. The overlay and overlay data of every
-/// cell are compressed into the OverlayPack and OverlayDataPack sections, replacing
-/// whatever the database held before.
+/// Returns the NewINIFormat that a map file holding the current overlay layer needs.
+/// </summary>
+int OverlayClass::Required_INI_Format(void)
+{
+	int highest = OVERLAY_NONE;
+	for (int y = 0; y < MAP_CELL_H; y++) {
+		for (int x = 0; x < MAP_CELL_W; x++) {
+			highest = std::max(highest, (int)Map[Cell(x, y)].Overlay);
+		}
+	}
+	return(Overlay_INI_Format(highest));
+}
+
+
+/// <summary>
+/// Stores the map's overlay layer into the INI database, replacing the one it held.
+/// The entry size follows Required_INI_Format, which ScenarioClass::Write_INI records as the
+/// file's NewINIFormat.
 /// </summary>
 void OverlayClass::Write_INI(CCINIClass & ini)
 {
-	/*
-	**	First, clear out all existing overlay data from the ini file.
-	*/
 	ini.Clear(INI_NAME);
-	ini.Clear("OverlayPack");
 
-	BufferPipe bpipe(AlternateSurface->Lock(), AlternateSurface->Get_Width() * AlternateSurface->Get_Height());
-	LCWPipe comppipe(LCWPipe::COMPRESS);
+	int const entry_size = Overlay_Entry_Size(Required_INI_Format());
+	std::vector<unsigned char> types;
+	std::vector<unsigned char> frames;
+	types.reserve((std::size_t)MAP_CELL_TOTAL * entry_size);
+	frames.reserve(MAP_CELL_TOTAL);
 
-	comppipe.Put_To(&bpipe);
-
-	int total = 0;
-	int y;
-	for (y = 0; y < MAP_CELL_H; y++) {
+	for (int y = 0; y < MAP_CELL_H; y++) {
 		for (int x = 0; x < MAP_CELL_W; x++) {
-			total += comppipe.Put(&(char&)(Map[Cell(x, y)].Overlay), sizeof(char));
+			CellClass const & cell = Map[Cell(x, y)];
+			Append_Overlay_Entry(types, cell.Overlay, entry_size);
+			frames.push_back(cell.OverlayData);
 		}
 	}
-	if (total) {
-		ini.Put_UUBlock("OverlayPack", AlternateSurface->Lock(), total);
-		AlternateSurface->Unlock();
-	}
-	AlternateSurface->Unlock();
 
-	ini.Clear("OverlayDataPack");
-
-	BufferPipe databpipe(AlternateSurface->Lock(), AlternateSurface->Get_Width() * AlternateSurface->Get_Height());
-	LCWPipe datacomppipe(LCWPipe::COMPRESS);
-
-	datacomppipe.Put_To(&databpipe);
-
-	total = 0;
-	for (y = 0; y < MAP_CELL_H; y++) {
-		for (int x = 0; x < MAP_CELL_W; x++) {
-			total += datacomppipe.Put(&(char&)(Map[Cell(x, y)].OverlayData), sizeof(char));
-		}
-	}
-	if (total) {
-		ini.Put_UUBlock("OverlayDataPack", AlternateSurface->Lock(), total);
-		AlternateSurface->Unlock();
-	}
-	AlternateSurface->Unlock();
-
+	Write_Overlay_Section(ini, OVERLAY_PACK, types);
+	Write_Overlay_Section(ini, OVERLAY_DATA_PACK, frames);
 }
 
 

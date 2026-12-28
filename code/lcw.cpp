@@ -34,8 +34,10 @@
 #include	"always.h"
 #include	"lcw.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 
 
 /// <summary>
@@ -188,6 +190,101 @@ uint32_t LCW_Uncomp(void const * source, void * dest, unsigned long length)
 			}
 		}
 	}
+}
+
+
+/// <summary>
+/// Decompresses an LCW encoded data block that may be damaged.
+/// Nothing outside the two buffers is read or written, whatever the block holds. The source may
+/// lie at the end of the destination buffer, as LCW_Uncomp allows.
+/// </summary>
+/// <param name="dest_size">The number of bytes the block must expand to. Output past it is
+/// dropped.</param>
+/// <returns>bool; Did the block fill the destination? If not, its contents are
+/// unspecified.</returns>
+bool LCW_Uncomp_Safe(void const * source, int source_size, void * dest, int dest_size)
+{
+	uint8_t const * src = static_cast<uint8_t const *>(source);
+	uint8_t const * const src_end = src + source_size;
+	uint8_t * const first = static_cast<uint8_t *>(dest);
+	ptrdiff_t written = 0;
+
+	auto word = [&src]() {
+		ptrdiff_t const value = src[0] | (src[1] << 8);
+		src += 2;
+		return(value);
+	};
+
+	if (source_size < 1) {
+		return(false);
+	}
+
+	bool const relative = (*src == 0);
+	if (relative) {
+		src++;
+	}
+
+	while (written < dest_size) {
+		if (src == src_end) {
+			return(false);
+		}
+
+		uint8_t const op_code = *src++;
+		ptrdiff_t const left = src_end - src;
+		ptrdiff_t const room = dest_size - written;
+
+		if (op_code == 0x80) {
+			return(false);
+		}
+
+		if ((op_code & 0xC0) == 0x80) {
+			ptrdiff_t const count = std::min<ptrdiff_t>(op_code & 0x3F, room);
+			if (left < count) {
+				return(false);
+			}
+			memmove(first + written, src, count);
+			src += count;
+			written += count;
+			continue;
+		}
+
+		if (op_code == 0xFE) {
+			if (left < 3) {
+				return(false);
+			}
+			ptrdiff_t const count = std::min(word(), room);
+			memset(first + written, *src++, count);
+			written += count;
+			continue;
+		}
+
+		ptrdiff_t count;
+		ptrdiff_t from;
+		if (!(op_code & 0x80)) {
+			if (left < 1) {
+				return(false);
+			}
+			count = (op_code >> 4) + 3;
+			from = written - (((op_code & 0x0F) << 8) | *src++);
+		} else {
+			if (left < (op_code == 0xFF ? 4 : 2)) {
+				return(false);
+			}
+			count = (op_code == 0xFF) ? word() : (op_code & 0x3F) + 3;
+			ptrdiff_t const offset = word();
+			from = relative ? (written - offset) : offset;
+		}
+
+		if (from < 0 || from >= written) {
+			return(false);
+		}
+
+		// The ranges may overlap, and a repeat then copies bytes this loop has just written.
+		for (count = std::min(count, room); count > 0; count--) {
+			first[written++] = first[from++];
+		}
+	}
+	return(true);
 }
 
 

@@ -611,7 +611,7 @@ void Write_Scenario_INI(char const * root, bool mplayer=false);
 enum class ScenarioState {
 	Ok,
 	NotRead,
-	TerrainDamaged,
+	MapDataDamaged,
 };
 
 ScenarioState Read_Scenario_INI(CCINIClass const & ini, bool is_mapgen=false);

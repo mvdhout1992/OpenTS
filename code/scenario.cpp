@@ -798,7 +798,7 @@ bool Read_Scenario(char const * fname)
 		char message[_MAX_PATH + 256];
 		char const * text = NULL;
 
-		if (state == ScenarioState::TerrainDamaged) {
+		if (state == ScenarioState::MapDataDamaged) {
 			// An older language library answers with an empty string, which would show a
 			// message box with nothing in it.
 			char const * damaged = Fetch_String(TXT_SCENARIO_DATA_DAMAGED);
@@ -2037,7 +2037,7 @@ ScenarioState Read_Scenario_INI(CCINIClass const & ini, bool is_mapgen)
 	*/
 	if (!Map.Read_INI(ini)) {
 		ScenarioInit--;
-		return(ScenarioState::TerrainDamaged);
+		return(ScenarioState::MapDataDamaged);
 	}
 	Call_Back();
 
@@ -2057,7 +2057,11 @@ ScenarioState Read_Scenario_INI(CCINIClass const & ini, bool is_mapgen)
 	/*
 	**	Read in any normal overlay objects.
 	*/
-	OverlayClass::Read_INI(ini);
+	if (!OverlayClass::Read_INI(ini)) {
+		DebugString("Scenario %s: the overlay data is damaged.\n", Scen->ScenarioName);
+		ScenarioInit--;
+		return(ScenarioState::MapDataDamaged);
+	}
 	Call_Back();
 
 	/*
@@ -3981,7 +3985,7 @@ bool ScenarioClass::Write_INI(CCINIClass & ini, bool mplayer) const
 	ini.Put_String(BASIC, "NextScenario", NextScenarioName);
 	ini.Put_String(BASIC, "AltNextScenario", AltNextScenarioName);
 	ini.Put_String(BASIC, "Name", Description);
-	ini.Put_Int(BASIC, "NewINIFormat", 4);
+	ini.Put_Int(BASIC, "NewINIFormat", OverlayClass::Required_INI_Format());
 	ini.Put_Int(BASIC, "CarryOverCap", CarryOverCap / 100);
 	ini.Put_Bool(BASIC, "EndOfGame", IsEndOfGame);
 	ini.Put_Bool(BASIC, "SkipScore", IsSkipScore);
