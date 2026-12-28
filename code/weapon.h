@@ -296,4 +296,7 @@ class WeaponTypeClass : public AbstractTypeClass
 
 		// When false, the weapon fires while its owner is cloaked or cloaking and leaves it cloaked.
 		bool IsDecloakToFire;
+
+		// When true, a vehicle fires the weapon without turning its turret or body to the target.
+		bool IsOmniFire;
 };

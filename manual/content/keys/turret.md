@@ -1,7 +1,7 @@
 ---
 key: Turret
 summary: Gives a vehicle a turret that aims independently of its hull, and makes a structure turn toward its target before firing.
-see_also: ["TurretSpins", "ROT", "RotCount"]
+see_also: ["TurretSpins", "ROT", "RotCount", "OmniFire"]
 when_omitted:
   kind: value
   value: "no"
@@ -10,6 +10,8 @@ when_omitted:
 A vehicle with a turret aims it separately from its hull. The turret turns toward the target, the shot leaves along the turret's facing, and the turret artwork is drawn at that facing. The turret turns at the same [`ROT`](/keys/rot/#scope-aircrafttype) as the hull, so the vehicle can drive one way while its gun points another.
 
 A vehicle without a turret must turn its whole hull onto the target before it fires. It turns to aim only while it is stopped and has no move order.
+
+Neither kind of vehicle turns to aim an [`OmniFire=yes`](/keys/omnifire/) weapon.
 
 A vehicle drawn from a shape file rather than a voxel model loads a voxel turret when the flag is set. The model is named for the vehicle's image with `TUR` appended.
 

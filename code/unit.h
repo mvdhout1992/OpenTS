@@ -237,6 +237,7 @@ class UnitClass : public FootClass
 		virtual int Do_MISSION_REPAIR(void) override;
 		virtual int Do_MISSION_MOVE(void) override;
 		virtual int Do_MISSION_PATROL(void) override;
+		bool Must_Face_Target(void) const;
 		void Rotation_AI(void);
 		void Firing_AI(void);
 		void Reload_AI(void);

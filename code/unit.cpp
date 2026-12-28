@@ -642,6 +642,17 @@ void UnitClass::AI(void)
 }
 
 
+/// <summary>
+/// Reports whether the unit has to face its current target to fire the weapon it would use on it.
+/// </summary>
+/// <returns>True unless that weapon is OmniFire=yes, so also when the unit has no such weapon.</returns>
+bool UnitClass::Must_Face_Target(void) const
+{
+	WeaponTypeClass const * weapon = Get_Class_Weapon_Data(What_Weapon_Should_I_Use(TarCom))->Weapon;
+	return(weapon == NULL || !weapon->IsOmniFire);
+}
+
+
 /***********************************************************************************************
  * UnitClass::Rotation_AI -- Process any turret or body rotation.                              *
  *                                                                                             *
@@ -659,7 +670,7 @@ void UnitClass::AI(void)
  *=============================================================================================*/
 void UnitClass::Rotation_AI(void)
 {
-	if (TarCom != NULL && !IsRotating) {
+	if (TarCom != NULL && !IsRotating && Must_Face_Target()) {
 		DirType dir = Direction(TarCom);
 
 		if (Class->IsTurretEquipped) {
@@ -5020,11 +5031,11 @@ FireErrorType UnitClass::Can_Fire(AbstractClass * target, int which) const
 		**	If the turret is rotating and the projectile isn't a homing type, then
 		**	firing must be delayed until the rotation stops.
 		*/
-		if (!IsFiring && IsRotating && weapon->Bullet->ROT == 0) {
+		if (!weapon->IsOmniFire && !IsFiring && IsRotating && weapon->Bullet->ROT == 0) {
 			return(FIRE_ROTATING);
 		}
 
-		if (!Class->IsLargeVisceroid && !Class->IsSmallVisceroid && !Class->IsJellyfish) {
+		if (!weapon->IsOmniFire && !Class->IsLargeVisceroid && !Class->IsSmallVisceroid && !Class->IsJellyfish) {
 			DirType turret;
 			/*
 			**	Determine if the turret facing isn't too far off of facing the target.

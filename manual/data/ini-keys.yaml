@@ -16493,6 +16493,23 @@ Official:
       source: code/session.cpp
       guard: null
     level: SessionClass
+OmniFire:
+  key: OmniFire
+  scopes:
+  - applies_to: *id007
+    file: rules.ini
+    section:
+      kind: identifier
+      source: object-type
+    value_type: boolean
+    status: generated
+    _provenance:
+      default_candidate: 'no'
+      declared_in: WeaponTypeClass
+      member: IsOmniFire
+      source: code/weapon.cpp
+      guard: null
+    level: WeaponTypeClass
 OmniHealer:
   key: OmniHealer
   scopes:
