@@ -54,6 +54,7 @@ keys:
   - Verses
   - VeteranArmor
   - Wall
+  - WallAbsoluteDestroyer
   - Warhead
   - Webby
   - Wood
@@ -257,7 +258,7 @@ After it damages objects, a blast acts on the ground in the order below. Every t
 
 1. [`Rocker=yes`](/keys/rocker/) rocks every object drawn as a voxel in the seven-by-seven block of cells around the blast, when the raw figure is above 30. No setting changes that threshold.
 2. A Tiberium overlay in the blast's cell that sets [`ChainReaction=yes`](/keys/chainreaction/) may chain-react when the warhead is [`Tiberium=yes`](/keys/tiberium/#scope-warheadtype). The same hit takes a tenth of the raw figure off that cell's Tiberium. A chain-reactive overlay that is not Tiberium does not react on the flag alone, as the `ChainReaction` page explains. Several blasts the engine raises itself, including the blasts of a chain reaction, skip this step.
-3. A wall overlay in the blast's cell may drop one damage level, and one blast never takes it down more than one. The warhead must be [`Wall=yes`](/keys/wall/#scope-warheadtype), or [`Wood=yes`](/keys/wood/) against a wood-armored wall. The wall always drops when the raw figure is at least the overlay's [`Strength`](/keys/strength/#scope-overlaytype). Below that, the chance is about the raw figure divided by that `Strength`.
+3. A wall overlay in the blast's cell is removed when the warhead is [`WallAbsoluteDestroyer=yes`](/keys/wallabsolutedestroyer/) and the raw figure is not zero. With any other warhead the wall may drop one damage level, and one blast never takes it down more than one. That warhead must be [`Wall=yes`](/keys/wall/#scope-warheadtype), or [`Wood=yes`](/keys/wood/) against a wood-armored wall. The wall always drops when the raw figure is at least the overlay's [`Strength`](/keys/strength/#scope-overlaytype). Below that, the chance is about the raw figure divided by that `Strength`.
 4. A bridge span at the blast's cell may be damaged, when [`DestroyableBridges=yes`](/keys/destroyablebridges/) and the warhead is `Wall=yes`. [`BridgeStrength`](/keys/bridgestrength/) sets the chance.
 5. An [`Explodes=yes`](/keys/explodes/#scope-overlaytype) overlay in the blast's cell is removed and explodes for [`AmmoCrateDamage`](/keys/ammocratedamage/), whatever the warhead.
 6. The ground may be cratered when the raw figure is above [`DeformThreshhold`](/keys/deformthreshhold/). [`Deform`](/keys/deform/) sets the chance.

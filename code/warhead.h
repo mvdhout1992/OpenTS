@@ -178,6 +178,9 @@ class WarheadTypeClass : public AbstractTypeClass
 		*/
 		bool IsWallDestroyer;
 
+		// Any explosion of nonzero strength from this warhead removes the wall in its cell outright.
+		bool IsWallAbsoluteDestroyer;
+
 		/*
 		 * If this warhead entangles infantry in a web rather than damaging them, then this
 		 * flag will be true. Everything caught within the WebRadius is paralyzed and left

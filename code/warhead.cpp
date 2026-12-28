@@ -91,6 +91,7 @@ WarheadTypeClass::WarheadTypeClass(char const * ininame) :
 	LimpetFactor(0),
 	Particle(NULL),
 	IsWallDestroyer(false),
+	IsWallAbsoluteDestroyer(false),
 	IsWebby(false),
 	IsWoodDestroyer(false),
 	IsTiberiumDestroyer(false),
@@ -148,6 +149,7 @@ bool WarheadTypeClass::Read_INI(CCINIClass const & ini)
 
 		IsConventional = ini.Get_Bool(Name(), "Conventional", IsConventional);
 		IsWallDestroyer = ini.Get_Bool(Name(), "Wall", IsWallDestroyer);
+		IsWallAbsoluteDestroyer = ini.Get_Bool(Name(), "WallAbsoluteDestroyer", IsWallAbsoluteDestroyer);
 		IsWoodDestroyer = ini.Get_Bool(Name(), "Wood", IsWoodDestroyer);
 		IsTiberiumDestroyer = ini.Get_Bool(Name(), "Tiberium", IsTiberiumDestroyer);
 		IsSparky = ini.Get_Bool(Name(), "Sparky", IsSparky);
@@ -295,6 +297,7 @@ void WarheadTypeClass::Compute_CRC(CRCEngine &crc) const
 	crc((int)LimpetFactor);
 	if (Particle != NULL) crc(Particle->Fetch_ID());
 	crc(IsWallDestroyer);
+	crc(IsWallAbsoluteDestroyer);
 	crc(IsWebby);
 	crc(IsWoodDestroyer);
 	crc(IsTiberiumDestroyer);
@@ -346,6 +349,7 @@ void WarheadTypeClass::Serialize(SaveStreamClass & stream)
 	stream.Serialize(LimpetFactor);
 	stream.Serialize(Particle);
 	stream.Serialize(IsWallDestroyer);
+	stream.Serialize(IsWallAbsoluteDestroyer);
 	stream.Serialize(IsWebby);
 	stream.Serialize(IsWoodDestroyer);
 	stream.Serialize(IsTiberiumDestroyer);

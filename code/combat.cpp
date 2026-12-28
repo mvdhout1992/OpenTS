@@ -71,6 +71,7 @@
 #include "unittype.h"
 #include "vanim.h"
 #include "vein.h"
+#include "walldamage.h"
 #include "warhead.h"
 
 #include "mph.hh"
@@ -458,8 +459,11 @@ void Explosion_Damage(Coord const & coord, int strength, TechnoClass * source, W
 			cellptr->Reduce_Tiberium(strength / 10);
 		}
 
-		if (optr->IsWall && (warhead->IsWallDestroyer || (warhead->IsWoodDestroyer && optr->Armor == ARMOR_WOOD))) {
-			cellptr->Reduce_Wall(strength);
+		if (optr->IsWall) {
+			bool damages = warhead->IsWallDestroyer || (warhead->IsWoodDestroyer && optr->Armor == ARMOR_WOOD);
+			if (std::optional<int> damage = Explosion_Wall_Damage(strength, damages, warhead->IsWallAbsoluteDestroyer)) {
+				cellptr->Reduce_Wall(*damage);
+			}
 		}
 
 		if (cellptr->Overlay == OVERLAY_NONE) {
