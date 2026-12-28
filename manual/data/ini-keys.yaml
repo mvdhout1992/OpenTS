@@ -8746,6 +8746,23 @@ Explosion:
       source: code/techtype.cpp
       guard: null
     level: TechnoTypeClass
+ExplosionDamage:
+  key: ExplosionDamage
+  scopes:
+  - applies_to: *id006
+    file: art.ini
+    section:
+      kind: identifier
+      source: object-type
+    value_type: integer
+    status: generated
+    _provenance:
+      default_candidate: '0'
+      declared_in: AnimTypeClass
+      member: ExplosionDamage
+      source: code/animtype.cpp
+      guard: null
+    level: AnimTypeClass
 ExplosiveVoxelDebris:
   key: ExplosiveVoxelDebris
   scopes:

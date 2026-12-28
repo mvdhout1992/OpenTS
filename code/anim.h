@@ -49,6 +49,17 @@ class ConvertClass;
 class CRCEngine;
 
 
+// The explosion of a Middle event, kept apart from the animation because the damage can delete it.
+struct AnimExplosion
+{
+	Coord Center;
+	int Damage = 0;
+	WarheadTypeClass const * Warhead = nullptr;
+
+	void Detonate(void) const;
+};
+
+
 // What AnimDrawClass::Draw uses from the animation it draws.
 struct AnimDrawContext
 {
@@ -269,6 +280,7 @@ class AnimClass : public ObjectClass
 
 	protected:
 		void Middle(void);
+		AnimExplosion Middle_Explosion(void) const;
 		void Start(void);
 
 	public:

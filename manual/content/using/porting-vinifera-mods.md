@@ -74,6 +74,7 @@ Keep event 80, [Building does not exist](/mapping/events/tevent-building-does-no
 | In the Vinifera file | Change for OpenTS |
 | --- | --- |
 | `FreeRadarOnLowPower=` under `[General]` in a map | Move [`FreeRadarOnLowPower=`](/keys/freeradaronlowpower/) to `[Basic]` in the same map. |
+| `ExplosionDamage` on an animation that a map places with [Play Anim At](/mapping/actions/taction-play-anim/) or [Drop Zone Flare](/mapping/actions/taction-dz/) | Use [Do Explosion At](/mapping/actions/taction-do-explosion/) for the damage. Vinifera sets off the explosion for these animations too. OpenTS keeps them harmless, except for the [explosion at creation](/keys/explosiondamage/#when-it-goes-off) of one whose largest frame is frame 0. |
 | `IntroMovie` in a campaign's section of `BATTLE.INI` | Not read. Name the movie `INTR<n>.VQA`, where `n` is the campaign's `CD=`. Every campaign whose `CD=` is below `2` plays an introduction, including one that played none in Vinifera because it was not an original campaign; see [The campaign level number](/systems/campaign-progression/#the-campaign-level-number). |
 | A `[Tutorial]` key in `TUTORIAL.INI` or a scenario that is not a whole number | OpenTS skips the line. Number it, and name that number in the Text Trigger action; see [TUTORIAL.INI](/formats/tutorial-ini/). |
 

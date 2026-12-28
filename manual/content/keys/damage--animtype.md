@@ -2,6 +2,7 @@
 key: Damage
 scope: animtype
 label: Animation damage
+see_also: ["ExplosionDamage"]
 when_omitted:
   kind: value
   value: "0.0"

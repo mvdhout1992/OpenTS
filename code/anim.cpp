@@ -855,6 +855,10 @@ void AnimClass::AI(void)
 
 		if (!IsDisabled && Stage.Advance()) {
 			int stage = Fetch_Stage();
+			bool const middle = Class->Biggest && Class->Start+stage == Class->Biggest && !IsBouncing;
+
+			// Taken before any damage, which can detach the animation and leave its position relative to nothing.
+			AnimExplosion const explosion = middle ? Middle_Explosion() : AnimExplosion();
 
 			/*
 			**	If this animation is attached to another object and it is a
@@ -892,7 +896,7 @@ void AnimClass::AI(void)
 			**	action required. This masks craters and scorch marks, so that they appear
 			**	naturally rather than "popping" into existence while in plain sight.
 			*/
-			if (Class->Biggest && Class->Start+stage == Class->Biggest && !IsBouncing) {
+			if (middle) {
 				Middle();
 			}
 
@@ -929,6 +933,9 @@ void AnimClass::AI(void)
 				default:
 					break;
 			}
+
+			// The animation may no longer exist after this.
+			explosion.Detonate();
 		}
 	}
 }
@@ -1065,6 +1072,7 @@ void AnimClass::Start(void)
 	**	perform this action now. Subsequent checks against this stage value starts with the
 	**	second frame of the animation.
 	*/
+	AnimExplosion const explosion = !Class->Biggest ? Middle_Explosion() : AnimExplosion();
 	if (!Class->Biggest) {
 		Middle();
 	}
@@ -1090,6 +1098,9 @@ void AnimClass::Start(void)
 			Map.Update_Cell_Subzones(cptr->CellID);
 		}
 	}
+
+	// The animation may no longer exist after this.
+	explosion.Detonate();
 }
 
 
@@ -1177,6 +1188,31 @@ void AnimClass::Middle(void)
 				}
 			}
 		}
+	}
+}
+
+
+/// <summary>
+/// Returns the explosion this animation's type sets off at a Middle event, or one without
+/// damage when the animation is inert.
+/// </summary>
+AnimExplosion AnimClass::Middle_Explosion(void) const
+{
+	if (IsInert) {
+		return(AnimExplosion());
+	}
+	return(AnimExplosion{.Center = Center_Coord(), .Damage = Class->ExplosionDamage, .Warhead = Class->Warhead});
+}
+
+
+/// <summary>
+/// Damages the area around the center, crediting no one. Does nothing without a warhead or when
+/// the damage is not above zero.
+/// </summary>
+void AnimExplosion::Detonate(void) const
+{
+	if (Damage > 0 && Warhead != NULL) {
+		Explosion_Damage(Center, Damage, NULL, Warhead);
 	}
 }
 

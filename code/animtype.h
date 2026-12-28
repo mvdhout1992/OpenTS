@@ -218,7 +218,8 @@ class AnimTypeClass : public ObjectTypeClass
 		/*
 		 * This is the warhead applied when a bouncing animation lands and hurts whatever
 		 * it lands on. It decides how the Damage value is weighed against the armor of the
-		 * victim and what side effects the impact brings with it.
+		 * victim and what side effects the impact brings with it. It also delivers
+		 * ExplosionDamage.
 		 */
 		WarheadTypeClass const * Warhead;
 
@@ -228,6 +229,9 @@ class AnimTypeClass : public ObjectTypeClass
 		 * Damage and Warhead values.
 		 */
 		int DamageRadius;
+
+		// The damage of the explosion set off at each Middle event, delivered through Warhead.
+		int ExplosionDamage;
 
 		/*
 		 * This points to the tiberium overlay that an animation flagged IsTiberium sows

@@ -23,6 +23,7 @@ keys:
   - EMEffect
   - ExpSpread
   - Explodes
+  - ExplosionDamage
   - Fire
   - HarvesterUnit
   - Immune

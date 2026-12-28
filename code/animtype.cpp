@@ -124,6 +124,7 @@ AnimTypeClass::AnimTypeClass(char const *ininame) :
 	MaxXYVel(15.0),
 	Warhead(NULL),
 	DamageRadius(0),
+	ExplosionDamage(0),
 	TiberiumSpawnType(NULL),
 	TiberiumSpreadRadius(0),
 	YSortAdjust(0),
@@ -477,6 +478,7 @@ bool AnimTypeClass::Read_INI(CCINIClass const & ini)
 
 		TrailerSeperation = ini.Get_Int(Name(), "TrailerSeperation", TrailerSeperation);
 		DamageRadius = ini.Get_Int(Name(), "DamageRadius", DamageRadius);
+		ExplosionDamage = ini.Get_Int(Name(), "ExplosionDamage", ExplosionDamage);
 		Warhead = TGet_Class(ini, Name(), "Warhead", Warhead);
 
 		IsBouncer = ini.Get_Bool(Name(), "Bouncer", IsBouncer);
@@ -559,6 +561,7 @@ void AnimTypeClass::Serialize(SaveStreamClass & stream)
 	stream.Serialize(MaxXYVel);
 	stream.Serialize(Warhead);
 	stream.Serialize(DamageRadius);
+	stream.Serialize(ExplosionDamage);
 	stream.Serialize(TiberiumSpawnType);
 	stream.Serialize(TiberiumSpreadRadius);
 	stream.Serialize(YSortAdjust);
@@ -664,6 +667,7 @@ void AnimTypeClass::Compute_CRC(CRCEngine & crc) const
 	crc(MaxXYVel);
 	if (Warhead != NULL) crc(Warhead->Fetch_ID());
 	crc(DamageRadius);
+	crc(ExplosionDamage);
 	if (TiberiumSpawnType != NULL) crc(TiberiumSpawnType->Fetch_ID());
 	crc(TiberiumSpreadRadius);
 	crc(RunningFrames);
