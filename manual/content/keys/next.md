@@ -9,7 +9,7 @@ when_omitted:
 
 When its last pass ends, the animation switches to the named type and keeps playing. It stays the same animation, at the same position and attached to the same object, so an explosion that settles into a column of smoke is one animation from start to finish.
 
-From the switch on, the named type's [`End`](/keys/end/), [`LoopCount`](/keys/loopcount/), [`Rate`](/keys/rate/), [`RandomRate`](/keys/randomrate/) and [`Normalized`](/keys/normalized/#scope-animtype) settings apply. The named type's start effects run as though the animation had just begun, including its [`Report=`](/keys/report/#scope-animtype) sound.
+From the switch on, the named type's [`End`](/keys/end/), [`LoopCount`](/keys/loopcount/), [`Rate`](/keys/rate/), [`RandomRate`](/keys/randomrate/) and [`Normalized`](/keys/normalized/#scope-animtype) settings apply. The named type's start effects run as though the animation had just begun, including its [`Report=`](/keys/report/#scope-animtype) sound and its [`StartAnims`](/keys/startanims/). The [`EndAnims`](/keys/endanims/) of the type that ended are created before the switch.
 
 The animation follows the chain one link each time it reaches an end. Two types that name each other keep one animation alive indefinitely.
 

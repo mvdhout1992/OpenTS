@@ -47,6 +47,7 @@
 
 class ConvertClass;
 class CRCEngine;
+struct AnimSpawnList;
 
 
 // What AnimDrawClass::Draw uses from the animation it draws.
@@ -270,6 +271,7 @@ class AnimClass : public ObjectClass
 	protected:
 		void Middle(void);
 		void Start(void);
+		void Create_Anims(AnimSpawnList const & list, bool starting);
 
 	public:
 		/*

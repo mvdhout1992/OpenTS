@@ -8429,6 +8429,91 @@ End:
       source: code/animtype.cpp
       guard: null
     level: AnimTypeClass
+EndAnims:
+  key: EndAnims
+  scopes:
+  - applies_to: *id006
+    file: art.ini
+    section:
+      kind: identifier
+      source: object-type
+    value_type: list of AnimTypes
+    status: generated
+    _provenance:
+      default_candidate: null
+      declared_in: AnimTypeClass
+      member: EndAnims.Anims
+      source: code/animtype.cpp
+      guard: null
+    level: AnimTypeClass
+EndAnimsCount:
+  key: EndAnimsCount
+  scopes:
+  - applies_to: *id006
+    file: art.ini
+    section:
+      kind: identifier
+      source: object-type
+    value_type: list of integers
+    status: generated
+    _provenance:
+      default_candidate: null
+      declared_in: AnimTypeClass
+      member: EndAnims.Counts
+      source: code/animtype.cpp
+      guard: null
+    level: AnimTypeClass
+EndAnimsDelay:
+  key: EndAnimsDelay
+  scopes:
+  - applies_to: *id006
+    file: art.ini
+    section:
+      kind: identifier
+      source: object-type
+    value_type: list of integers
+    status: generated
+    _provenance:
+      default_candidate: null
+      declared_in: AnimTypeClass
+      member: EndAnims.Delays
+      source: code/animtype.cpp
+      guard: null
+    level: AnimTypeClass
+EndAnimsMaximum:
+  key: EndAnimsMaximum
+  scopes:
+  - applies_to: *id006
+    file: art.ini
+    section:
+      kind: identifier
+      source: object-type
+    value_type: list of integers
+    status: generated
+    _provenance:
+      default_candidate: null
+      declared_in: AnimTypeClass
+      member: EndAnims.Maximums
+      source: code/animtype.cpp
+      guard: null
+    level: AnimTypeClass
+EndAnimsMinimum:
+  key: EndAnimsMinimum
+  scopes:
+  - applies_to: *id006
+    file: art.ini
+    section:
+      kind: identifier
+      source: object-type
+    value_type: list of integers
+    status: generated
+    _provenance:
+      default_candidate: null
+      declared_in: AnimTypeClass
+      member: EndAnims.Minimums
+      source: code/animtype.cpp
+      guard: null
+    level: AnimTypeClass
 EndOfGame:
   key: EndOfGame
   scopes:
@@ -14841,6 +14926,91 @@ MidPoint:
       source: code/builtype.cpp
       guard: null
     level: BuildingTypeClass
+MiddleAnims:
+  key: MiddleAnims
+  scopes:
+  - applies_to: *id006
+    file: art.ini
+    section:
+      kind: identifier
+      source: object-type
+    value_type: list of AnimTypes
+    status: generated
+    _provenance:
+      default_candidate: null
+      declared_in: AnimTypeClass
+      member: MiddleAnims.Anims
+      source: code/animtype.cpp
+      guard: null
+    level: AnimTypeClass
+MiddleAnimsCount:
+  key: MiddleAnimsCount
+  scopes:
+  - applies_to: *id006
+    file: art.ini
+    section:
+      kind: identifier
+      source: object-type
+    value_type: list of integers
+    status: generated
+    _provenance:
+      default_candidate: null
+      declared_in: AnimTypeClass
+      member: MiddleAnims.Counts
+      source: code/animtype.cpp
+      guard: null
+    level: AnimTypeClass
+MiddleAnimsDelay:
+  key: MiddleAnimsDelay
+  scopes:
+  - applies_to: *id006
+    file: art.ini
+    section:
+      kind: identifier
+      source: object-type
+    value_type: list of integers
+    status: generated
+    _provenance:
+      default_candidate: null
+      declared_in: AnimTypeClass
+      member: MiddleAnims.Delays
+      source: code/animtype.cpp
+      guard: null
+    level: AnimTypeClass
+MiddleAnimsMaximum:
+  key: MiddleAnimsMaximum
+  scopes:
+  - applies_to: *id006
+    file: art.ini
+    section:
+      kind: identifier
+      source: object-type
+    value_type: list of integers
+    status: generated
+    _provenance:
+      default_candidate: null
+      declared_in: AnimTypeClass
+      member: MiddleAnims.Maximums
+      source: code/animtype.cpp
+      guard: null
+    level: AnimTypeClass
+MiddleAnimsMinimum:
+  key: MiddleAnimsMinimum
+  scopes:
+  - applies_to: *id006
+    file: art.ini
+    section:
+      kind: identifier
+      source: object-type
+    value_type: list of integers
+    status: generated
+    _provenance:
+      default_candidate: null
+      declared_in: AnimTypeClass
+      member: MiddleAnims.Minimums
+      source: code/animtype.cpp
+      guard: null
+    level: AnimTypeClass
 MinAngularVelocity:
   key: MinAngularVelocity
   scopes:
@@ -22667,6 +22837,91 @@ Start:
       default_candidate: '0'
       declared_in: AnimTypeClass
       member: Start
+      source: code/animtype.cpp
+      guard: null
+    level: AnimTypeClass
+StartAnims:
+  key: StartAnims
+  scopes:
+  - applies_to: *id006
+    file: art.ini
+    section:
+      kind: identifier
+      source: object-type
+    value_type: list of AnimTypes
+    status: generated
+    _provenance:
+      default_candidate: null
+      declared_in: AnimTypeClass
+      member: StartAnims.Anims
+      source: code/animtype.cpp
+      guard: null
+    level: AnimTypeClass
+StartAnimsCount:
+  key: StartAnimsCount
+  scopes:
+  - applies_to: *id006
+    file: art.ini
+    section:
+      kind: identifier
+      source: object-type
+    value_type: list of integers
+    status: generated
+    _provenance:
+      default_candidate: null
+      declared_in: AnimTypeClass
+      member: StartAnims.Counts
+      source: code/animtype.cpp
+      guard: null
+    level: AnimTypeClass
+StartAnimsDelay:
+  key: StartAnimsDelay
+  scopes:
+  - applies_to: *id006
+    file: art.ini
+    section:
+      kind: identifier
+      source: object-type
+    value_type: list of integers
+    status: generated
+    _provenance:
+      default_candidate: null
+      declared_in: AnimTypeClass
+      member: StartAnims.Delays
+      source: code/animtype.cpp
+      guard: null
+    level: AnimTypeClass
+StartAnimsMaximum:
+  key: StartAnimsMaximum
+  scopes:
+  - applies_to: *id006
+    file: art.ini
+    section:
+      kind: identifier
+      source: object-type
+    value_type: list of integers
+    status: generated
+    _provenance:
+      default_candidate: null
+      declared_in: AnimTypeClass
+      member: StartAnims.Maximums
+      source: code/animtype.cpp
+      guard: null
+    level: AnimTypeClass
+StartAnimsMinimum:
+  key: StartAnimsMinimum
+  scopes:
+  - applies_to: *id006
+    file: art.ini
+    section:
+      kind: identifier
+      source: object-type
+    value_type: list of integers
+    status: generated
+    _provenance:
+      default_candidate: null
+      declared_in: AnimTypeClass
+      member: StartAnims.Minimums
       source: code/animtype.cpp
       guard: null
     level: AnimTypeClass

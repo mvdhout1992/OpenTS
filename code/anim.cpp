@@ -905,6 +905,7 @@ void AnimClass::AI(void)
 					break;
 
 				case AnimStageResult::ENDED:
+					Create_Anims(Class->EndAnims, false);
 
 					/*
 					**	The animation should end now, but first check to see if
@@ -1090,6 +1091,8 @@ void AnimClass::Start(void)
 			Map.Update_Cell_Subzones(cptr->CellID);
 		}
 	}
+
+	Create_Anims(Class->StartAnims, true);
 }
 
 
@@ -1177,6 +1180,41 @@ void AnimClass::Middle(void)
 				}
 			}
 		}
+	}
+
+	Create_Anims(Class->MiddleAnims, Class->Biggest == 0);
+}
+
+
+/// <summary>
+/// Creates the list's animations at this animation's center. A type is left out when it would
+/// start at once and is itself still starting, because each copy would create the next without end.
+/// </summary>
+/// <param name="starting">Is this animation creating them as part of its own start?</param>
+void AnimClass::Create_Anims(AnimSpawnList const & list, bool starting)
+{
+	static std::vector<AnimTypeClass const *> _starting;
+
+	if (starting) {
+		_starting.push_back(Class);
+	}
+
+	Coord const coord = Center_Coord();
+	for (int index = 0; index < list.Anims.Count(); index++) {
+		AnimTypeClass const * type = list.Anims[index];
+		int const delay = list.Start_Delay(index, Stage.Playback.Fetch_Rate());
+		if (type == NULL || (delay == 0 && std::ranges::find(_starting, type) != _starting.end())) {
+			continue;
+		}
+
+		int const count = list.Pick_Count(index, Random_Pick<int>);
+		for (int i = 0; i < count; i++) {
+			new AnimClass(type, coord, delay);
+		}
+	}
+
+	if (starting) {
+		_starting.pop_back();
 	}
 }
 

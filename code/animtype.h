@@ -13,6 +13,7 @@
 
 #pragma once
 
+#include "animspawn.h"
 #include "objtype.h"
 
 #include "anim.hh"
@@ -105,6 +106,11 @@ class AnimTypeClass : public ObjectTypeClass
 		**	the secondary animation will be defined here.
 		*/
 		AnimTypeClass const * ChainTo;
+
+		// The animations created at the start, at the Biggest frame, and when the last loop ends.
+		AnimSpawnList StartAnims;
+		AnimSpawnList MiddleAnims;
+		AnimSpawnList EndAnims;
 
 		/*
 		 * This is the lowest detail setting (0 - 2) at which this animation is drawn at all.

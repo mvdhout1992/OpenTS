@@ -45,6 +45,7 @@
 #include "_mixfile.h"
 #include "_rules.h"
 #include "_theater.h"
+#include "animspawn.h"
 #include "animstage.h"
 #include "ccfile.h"
 #include "data.h"
@@ -102,6 +103,9 @@ AnimTypeClass::AnimTypeClass(char const *ininame) :
 	Loops(0),
 	Sound(VOC_NONE),
 	ChainTo(NULL),
+	StartAnims(),
+	MiddleAnims(),
+	EndAnims(),
 	DetailLevel(0),
 	TranslucencyDetailLevel(0),
 	RandomLoopDelayMin(0),
@@ -431,6 +435,24 @@ bool AnimTypeClass::Read_INI(CCINIClass const & ini)
 		Loops = ini.Get_Int(Name(), "LoopCount", Loops);
 		ChainTo = TGet_Class(ini, Name(), "Next", ChainTo);
 
+		StartAnims.Anims = TGet_TypeList<AnimTypeClass>(ini, Name(), "StartAnims", StartAnims.Anims);
+		StartAnims.Counts = ini.Get_IntList(Name(), "StartAnimsCount", StartAnims.Counts);
+		StartAnims.Minimums = ini.Get_IntList(Name(), "StartAnimsMinimum", StartAnims.Minimums);
+		StartAnims.Maximums = ini.Get_IntList(Name(), "StartAnimsMaximum", StartAnims.Maximums);
+		StartAnims.Delays = ini.Get_IntList(Name(), "StartAnimsDelay", StartAnims.Delays);
+
+		MiddleAnims.Anims = TGet_TypeList<AnimTypeClass>(ini, Name(), "MiddleAnims", MiddleAnims.Anims);
+		MiddleAnims.Counts = ini.Get_IntList(Name(), "MiddleAnimsCount", MiddleAnims.Counts);
+		MiddleAnims.Minimums = ini.Get_IntList(Name(), "MiddleAnimsMinimum", MiddleAnims.Minimums);
+		MiddleAnims.Maximums = ini.Get_IntList(Name(), "MiddleAnimsMaximum", MiddleAnims.Maximums);
+		MiddleAnims.Delays = ini.Get_IntList(Name(), "MiddleAnimsDelay", MiddleAnims.Delays);
+
+		EndAnims.Anims = TGet_TypeList<AnimTypeClass>(ini, Name(), "EndAnims", EndAnims.Anims);
+		EndAnims.Counts = ini.Get_IntList(Name(), "EndAnimsCount", EndAnims.Counts);
+		EndAnims.Minimums = ini.Get_IntList(Name(), "EndAnimsMinimum", EndAnims.Minimums);
+		EndAnims.Maximums = ini.Get_IntList(Name(), "EndAnimsMaximum", EndAnims.Maximums);
+		EndAnims.Delays = ini.Get_IntList(Name(), "EndAnimsDelay", EndAnims.Delays);
+
 		DetailLevel = ini.Get_Int(Name(), "DetailLevel", DetailLevel);
 		TranslucencyDetailLevel = ini.Get_Int(Name(), "TranslucencyDetailLevel", TranslucencyDetailLevel);
 
@@ -537,6 +559,9 @@ void AnimTypeClass::Serialize(SaveStreamClass & stream)
 	stream.Serialize(Loops);
 	stream.Serialize(Sound);
 	stream.Serialize(ChainTo);
+	stream.Serialize(StartAnims);
+	stream.Serialize(MiddleAnims);
+	stream.Serialize(EndAnims);
 	stream.Serialize(DetailLevel);
 	stream.Serialize(TranslucencyDetailLevel);
 	stream.Serialize(RandomLoopDelayMin);
@@ -645,6 +670,9 @@ void AnimTypeClass::Compute_CRC(CRCEngine & crc) const
 	crc(seq.Stages);
 	crc(Loops);
 	if (ChainTo != NULL) crc(ChainTo->Fetch_ID());
+	StartAnims.Compute_CRC(crc);
+	MiddleAnims.Compute_CRC(crc);
+	EndAnims.Compute_CRC(crc);
 	crc(DetailLevel);
 	crc(TranslucencyDetailLevel);
 	crc(RandomLoopDelayMin);
@@ -711,5 +739,37 @@ void AnimTypeClass::Detach(AbstractClass const * target, bool all)
 {
 	if (ChainTo == target) {
 		ChainTo = NULL;
+	}
+	StartAnims.Detach(target);
+	MiddleAnims.Detach(target);
+	EndAnims.Detach(target);
+}
+
+
+/// <summary>
+/// Clears the entries that name the object. Their positions stay, so the number lists still match
+/// the other entries.
+/// </summary>
+void AnimSpawnList::Detach(AbstractClass const * target)
+{
+	for (int index = 0; index < Anims.Count(); index++) {
+		if (Anims[index] == target) {
+			Anims[index] = NULL;
+		}
+	}
+}
+
+
+void AnimSpawnList::Compute_CRC(CRCEngine & crc) const
+{
+	crc(Anims.Count());
+	for (int index = 0; index < Anims.Count(); index++) {
+		if (Anims[index] != NULL) crc(Anims[index]->Fetch_ID());
+	}
+	for (TypeList<int> const * list : {&Counts, &Minimums, &Maximums, &Delays}) {
+		crc(list->Count());
+		for (int index = 0; index < list->Count(); index++) {
+			crc((*list)[index]);
+		}
 	}
 }
