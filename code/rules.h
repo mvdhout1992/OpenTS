@@ -2354,6 +2354,12 @@ class RulesClass
 		// Campaign repairs also apply to structures outside the base plan.
 		bool IsAIRepairBaseNodes;
 
+		// An explosion also damages an object whose distance equals the explosion's range.
+		bool IsExplosionEdgeIncluded;
+
+		// An aircraft that is not in the air also counts at half its distance from an explosion.
+		bool IsLandedAircraftHalfDistance;
+
 		/*
 		 * For each land type, the fraction of full speed each speed type moves at on it, and
 		 * whether it can be built on.

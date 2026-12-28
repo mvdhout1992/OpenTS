@@ -44,6 +44,7 @@
 #include "_tactica.h"
 #include "aircraft.h"
 #include "anim.h"
+#include "blastreach.h"
 #include "building.h"
 #include "builtype.h"
 #include "ccrand.h"
@@ -405,10 +406,10 @@ void Explosion_Damage(Coord const & coord, int strength, TechnoClass * source, W
 			} else {
 				distance = Explosion_Distance(coord, object->Target_Coord());
 				if (object->RTTI == RTTI_AIRCRAFT) {
-					distance /= 2;
+					distance = Blast_Aircraft_Distance(distance, object->In_Air(), Rule->IsLandedAircraftHalfDistance);
 				}
 			}
-			if (object->Strength > 0 && object->IsDown && !object->IsInLimbo && distance < range) {
+			if (object->Strength > 0 && object->IsDown && !object->IsInLimbo && Is_Within_Blast(distance, range, Rule->IsExplosionEdgeIncluded)) {
 				int damage = strength;
 				if (warhead != Rule->IonStormWarhead || !object->Is_Foot() || ((FootClass *)object)->Team == NULL || !((FootClass *)object)->Team->Class->IsIonImmune) {
 					object->Take_Damage(damage, distance, warhead, source);

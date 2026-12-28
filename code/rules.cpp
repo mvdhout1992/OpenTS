@@ -627,6 +627,8 @@ RulesClass::RulesClass(void) :
 	ComesNearWaypointDistance(CELL_LEPTON_W * 5),
 	IsCellTagsIgnoreStealth(true),
 	IsAIRepairBaseNodes(false),
+	IsExplosionEdgeIncluded(false),
+	IsLandedAircraftHalfDistance(true),
 	Ground(),
 	CratePowerups{
 		{50},   // CRATE_MONEY
@@ -1131,6 +1133,8 @@ bool RulesClass::Combat_Damage(CCINIClass const & ini)
 		IsTreeTarget = ini.Get_Bool(COMBATDAMAGE, "TreeTargeting", IsTreeTarget);
 		Incoming = ini.Get_MPHType(COMBATDAMAGE, "Incoming", Incoming);
 		CollapseChance = ini.Get_Int(COMBATDAMAGE, "CollapseChance", CollapseChance);
+		IsExplosionEdgeIncluded = ini.Get_Bool(COMBATDAMAGE, "ExplosionIncludesEdge", IsExplosionEdgeIncluded);
+		IsLandedAircraftHalfDistance = ini.Get_Bool(COMBATDAMAGE, "LandedAircraftHalfDistance", IsLandedAircraftHalfDistance);
 		return(true);
 	}
 	return(false);
@@ -2767,6 +2771,8 @@ void RulesClass::Serialize(SaveStreamClass & stream)
 	stream.Serialize(ComesNearWaypointDistance);
 	stream.Serialize(IsCellTagsIgnoreStealth);
 	stream.Serialize(IsAIRepairBaseNodes);
+	stream.Serialize(IsExplosionEdgeIncluded);
+	stream.Serialize(IsLandedAircraftHalfDistance);
 	stream.Serialize(Ground);
 	stream.Serialize(CratePowerups);
 	stream.Serialize(MissionControl);
@@ -3268,6 +3274,8 @@ void RulesClass::Compute_CRC(CRCEngine & crc, std::vector<StateHash::Checkpoint>
 	crc(IsTreeTarget);
 	crc((int)Incoming);
 	crc(CollapseChance);
+	crc(IsExplosionEdgeIncluded);
+	crc(IsLandedAircraftHalfDistance);
 	checkpoint("[CombatDamage]");
 	Add_Type(crc, UnloadingHarvester);
 	crc((int)PoseDir);
