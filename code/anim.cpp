@@ -161,6 +161,7 @@ AnimClass::AnimClass(AnimTypeClass const * type, Coord const & coord, int timede
 
 	AnimSequence const seq = Class->Sequence();
 	Stage.Begin(seq, Pick_Anim_Rate(seq, Random_Pick<int>), std::max(loop, 1) * seq.Loops, timedelay);
+	DamageTimer.Restart(Class->DamageDelay);
 
 	if (!Class->IsGroundLayer) {
 		Height = Rule->FlightLevel;
@@ -853,8 +854,10 @@ void AnimClass::AI(void)
 		*/
 		Mark(MARK_CHANGE);
 
-		if (!IsDisabled && Stage.Advance()) {
-			int stage = Fetch_Stage();
+		bool const advanced = !IsDisabled && Stage.Advance();
+		int const stage = Fetch_Stage();
+
+		if (!IsDisabled && DamageTimer.Is_Due(Class->DamageDelay, advanced)) {
 
 			/*
 			**	If this animation is attached to another object and it is a
@@ -886,6 +889,9 @@ void AnimClass::AI(void)
 					}
 				}
 			}
+		}
+
+		if (advanced) {
 
 			/*
 			**	During the biggest stage (covers the most ground), perform any ground altering
@@ -920,6 +926,7 @@ void AnimClass::AI(void)
 						Accum = 0;
 						AnimSequence const next = Class->Sequence();
 						Stage.Chain(next, Pick_Anim_Rate(next, Random_Pick<int>), next.Loops);
+						DamageTimer.Restart(Class->DamageDelay);
 						Start();
 					} else {
 						Delete_Me();
@@ -1288,6 +1295,7 @@ void AnimClass::Serialize(SaveStreamClass & stream)
 	stream.Serialize(IsBuildingAnim);
 	stream.Serialize(Bounce);
 	stream.Serialize(Accum);
+	stream.Serialize(DamageTimer);
 	stream.Serialize(IsBouncing);
 	stream.Serialize(IsAttachedToCell);
 	stream.Serialize(IsToDeleteOnOverpass);
@@ -1343,6 +1351,7 @@ void AnimClass::Compute_CRC(CRCEngine & crc) const
 	crc(Bounce.Velocity.Y);
 	crc(Bounce.Velocity.Z);
 	crc(Accum);
+	DamageTimer.Compute_CRC(crc);
 	crc(IsBouncing);
 	crc(IsAttachedToCell);
 	crc(IsToDeleteOnOverpass);

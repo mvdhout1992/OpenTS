@@ -48,11 +48,15 @@ class AnimTypeClass : public ObjectTypeClass
 
 		/*
 		 * Some animations (when attached to another object) damage the object they are in
-		 * contact with. Fire is a good example of this. This is the damage applied every game
-		 * frame, and because it is fractional the damage can be very slight. It is also the
-		 * damage a bouncing animation deals to whatever it comes down on.
+		 * contact with. Fire is a good example of this. This is the damage added each time
+		 * DamageDelay makes it due, and because it is fractional the damage can be very slight.
+		 * It is also the damage a bouncing animation deals to whatever it comes down on.
 		 */
 		double Damage;
+
+		// The game frames between two rounds of that damage. At 0 it is never due, and at
+		// ANIM_DAMAGE_WITH_FRAMES it is due each time the animation advances a frame.
+		int DamageDelay;
 
 		/*
 		**	Simple animation delay value between advancing of frames. This can

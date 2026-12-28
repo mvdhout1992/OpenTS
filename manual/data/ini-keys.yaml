@@ -6547,6 +6547,23 @@ DamageRadius:
       source: code/vanimtype.cpp
       guard: null
     level: VoxelAnimTypeClass
+DamageRate:
+  key: DamageRate
+  scopes:
+  - applies_to: *id006
+    file: art.ini
+    section:
+      kind: identifier
+      source: object-type
+    value_type: integer
+    status: generated
+    _provenance:
+      default_candidate: '-1'
+      declared_in: AnimTypeClass
+      member: null
+      source: code/animtype.cpp
+      guard: null
+    level: AnimTypeClass
 DamageSmokeOffset:
   key: DamageSmokeOffset
   scopes:

@@ -9,9 +9,9 @@ when_omitted:
 
 Every animation whose [`Damage`](/keys/damage/#scope-animtype) is above zero deals that damage through this warhead. The one exception is the animation whose ID is exactly `INVISO`, which uses [`C4Warhead`](/keys/c4warhead/) instead.
 
-Each time the animation advances a frame, it adds its `Damage` to a running total. Whenever the total reaches one point or more, the whole points go off as a blast at the animation's center, and the fraction carries over to the next frame. A new animation's total starts at one point, so the first frame it advances always sets off a blast. When the animation chains into its next type, the total starts again from zero.
+Each time the animation advances a frame, or at the pace its [`DamageRate`](/keys/damagerate/) sets, it adds its `Damage` to a running total. Whenever the total reaches one point or more, the whole points go off as a blast at the animation's center, and the fraction carries over. A new animation's total starts at one point, so the first `Damage` it adds always sets off a blast. When the animation chains into its next type, the total starts again from zero.
 
-An animation attached to a terrain object adds five times its `Damage` each frame. A fire burning on a tree therefore deals its damage five times as fast as the same fire on open ground.
+An animation attached to a terrain object adds five times its `Damage` each time. A fire burning on a tree therefore deals its damage five times as fast as the same fire on open ground.
 
 These animations take no part in this:
 

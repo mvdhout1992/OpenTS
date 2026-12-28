@@ -45,6 +45,7 @@
 #include "_mixfile.h"
 #include "_rules.h"
 #include "_theater.h"
+#include "animdamage.h"
 #include "animstage.h"
 #include "ccfile.h"
 #include "data.h"
@@ -94,6 +95,7 @@ AnimTypeClass::AnimTypeClass(char const *ininame) :
 	HeapID(ANIM_NONE),
 	Biggest(0),
 	Damage(0.0),
+	DamageDelay(ANIM_DAMAGE_WITH_FRAMES),
 	Delay(1),
 	Start(0),
 	LoopStart(0),
@@ -424,6 +426,7 @@ bool AnimTypeClass::Read_INI(CCINIClass const & ini)
 		}
 
 		Damage = ini.Get_Float(Name(), "Damage", Damage);
+		DamageDelay = Anim_Damage_Delay(ini.Get_Int(Name(), "DamageRate", -1), DamageDelay);
 		Start = ini.Get_Int(Name(), "Start", Start);
 		Stages = ini.Get_Int(Name(), "End", Stages);
 		LoopStart = ini.Get_Int(Name(), "LoopStart", LoopStart);
@@ -529,6 +532,7 @@ void AnimTypeClass::Serialize(SaveStreamClass & stream)
 	stream.Serialize(HeapID);
 	stream.Serialize(Biggest);
 	stream.Serialize(Damage);
+	stream.Serialize(DamageDelay);
 	stream.Serialize(Delay);
 	stream.Serialize(Start);
 	stream.Serialize(LoopStart);
@@ -634,6 +638,7 @@ void AnimTypeClass::Compute_CRC(CRCEngine & crc) const
 	crc((int)HeapID);
 	crc(Biggest);
 	crc(Damage);
+	crc(DamageDelay);
 	crc(Delay);
 	crc(Start);
 	crc(LoopStart);

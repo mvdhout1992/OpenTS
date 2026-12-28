@@ -32,6 +32,7 @@
 
 #pragma once
 
+#include "animdamage.h"
 #include "animstage.h"
 #include "animtype.h"
 #include "bounce.h"
@@ -259,6 +260,9 @@ class AnimClass : public ObjectClass
 		**	fractions reach 256, then one damage point is applied to the attached object.
 		*/
 		double Accum;
+
+		// Used only while the type sets DamageRate.
+		AnimDamageTimer DamageTimer;
 
 		/*
 		 * If this animation travels under its own momentum -- a meteor or a piece of bouncing
