@@ -44,6 +44,7 @@
 #include "_tactica.h"
 #include "aircraft.h"
 #include "anim.h"
+#include "blastcenter.h"
 #include "building.h"
 #include "builtype.h"
 #include "ccrand.h"
@@ -290,7 +291,13 @@ void Explosion_Damage(Coord const & coord, int strength, TechnoClass * source, W
 
 	CellClass * cellptr = &Map[cell];
 
-	if (Map.Get_Height_GL(cell) < coord.Z) {
+	// Only the choice of damaged objects and their distances use this position.
+	Coord damage_coord = coord;
+	if (warhead->IsSnapToCellCenter) {
+		damage_coord = Blast_Cell_Center(coord, Map.Get_Height_GL(coord), Map.Get_Height_GL(cell));
+	}
+
+	if (Map.Get_Height_GL(cell) < damage_coord.Z) {
 		int index;
 
 		for (index = 0; index < Aircraft.Count(); index++) {
@@ -298,7 +305,7 @@ void Explosion_Damage(Coord const & coord, int strength, TechnoClass * source, W
 
 			if (aircraft->IsActive) {
 				if (aircraft->IsDown && aircraft->Strength > 0) {
-					distance = coord.Distance_To(aircraft->PositionCoord);
+					distance = damage_coord.Distance_To(aircraft->PositionCoord);
 					if (distance < CELL_LEPTON_W) {
 						objects.Delete(aircraft);
 						objects.Add(aircraft);
@@ -312,7 +319,7 @@ void Explosion_Damage(Coord const & coord, int strength, TechnoClass * source, W
 
 			if (infantry->IsActive && infantry->Class->IsJumpJet) {
 				if (infantry->IsDown && infantry->Strength > 0) {
-					distance = coord.Distance_To(infantry->PositionCoord);
+					distance = damage_coord.Distance_To(infantry->PositionCoord);
 					if (distance < CELL_LEPTON_W) {
 						objects.Delete(infantry);
 						objects.Add(infantry);
@@ -326,7 +333,7 @@ void Explosion_Damage(Coord const & coord, int strength, TechnoClass * source, W
 
 			if (unit->IsActive && unit->Class->IsJellyfish) {
 				if (unit->IsDown && unit->Strength > 0) {
-					distance = coord.Distance_To(unit->PositionCoord);
+					distance = damage_coord.Distance_To(unit->PositionCoord);
 					if (distance < CELL_LEPTON_W) {
 						objects.Delete(unit);
 						objects.Add(unit);
@@ -403,7 +410,7 @@ void Explosion_Damage(Coord const & coord, int strength, TechnoClass * source, W
 			if (object->RTTI == RTTI_BUILDING && impacto == object) {
 				distance = 0;
 			} else {
-				distance = Explosion_Distance(coord, object->Target_Coord());
+				distance = Explosion_Distance(damage_coord, object->Target_Coord());
 				if (object->RTTI == RTTI_AIRCRAFT) {
 					distance /= 2;
 				}

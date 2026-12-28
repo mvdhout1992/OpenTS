@@ -251,4 +251,7 @@ class WarheadTypeClass : public AbstractTypeClass
 		 */
 		int MinDamage;
 		bool IsAffectsAllies;
+
+		// Damage distances are measured from the center of the impact cell.
+		bool IsSnapToCellCenter;
 };

@@ -42,6 +42,7 @@ keys:
   - Particle
   - ProneDamage
   - Rocker
+  - SnapToCellCenter
   - Sparky
   - SplashList
   - Spread
@@ -125,7 +126,7 @@ When the blast is above the ground level at the center of its cell, a second swe
 
 - it is placed on the map;
 - it has strength left;
-- it is less than one cell from the blast, measured in three dimensions, so height counts the same as ground distance.
+- it is less than one cell from the blast, measured in three dimensions, so height counts the same as ground distance. With [`SnapToCellCenter=yes`](/keys/snaptocellcenter/), the distance is measured from the center of the blast's cell, at the blast's height above the ground.
 
 This sweep is the only way a blast reaches a flying object. An aircraft in flight and a jumpjet infantryman in the air are not listed in any cell, so the cell sweep cannot find them however close the blast lands. A shell that explodes one lepton above the ground runs this sweep just as an airburst overhead does. A shot that explodes at ground level does not run it.
 
@@ -208,8 +209,9 @@ Healing and forced damage ignore these keys.
 
 ### How distance thins the damage
 
-The distance used for a target differs from its plain distance to the point of impact in three ways:
+The distance used for a target differs from its plain distance to the point of impact in four ways:
 
+- With [`SnapToCellCenter=yes`](/keys/snaptocellcenter/) on the warhead, the distance is measured from the center of the blast's cell, at the blast's height above the ground.
 - A height difference of less than one terrain level (104 leptons) is ignored. A target slightly above or below the blast counts as level with it.
 - An aircraft counts at half its true distance, so it takes more damage than a vehicle at the same distance. The halved distance is also used for the one-and-a-half-cell reach test, but the airborne sweep's one-cell limit uses the true distance.
 - A structure in the blast's cell counts as a direct hit, at distance zero, however far its center is from the impact. This applies only while no other object stands in that cell. If an infantryman shares the cell, for example, the structure's distance is measured normally.
