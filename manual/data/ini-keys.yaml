@@ -8746,6 +8746,24 @@ Explosion:
       source: code/techtype.cpp
       guard: null
     level: TechnoTypeClass
+ExplosionIncludesEdge:
+  key: ExplosionIncludesEdge
+  scopes:
+  - applies_to:
+    - global rules
+    file: rules.ini
+    section:
+      kind: literal
+      name: CombatDamage
+    value_type: boolean
+    status: generated
+    _provenance:
+      default_candidate: 'no'
+      declared_in: RulesClass
+      member: IsExplosionEdgeIncluded
+      source: code/rules.cpp
+      guard: null
+    level: RulesClass
 ExplosiveVoxelDebris:
   key: ExplosiveVoxelDebris
   scopes:
@@ -13448,6 +13466,24 @@ Landable:
       source: code/airctype.cpp
       guard: null
     level: AircraftTypeClass
+LandedAircraftHalfDistance:
+  key: LandedAircraftHalfDistance
+  scopes:
+  - applies_to:
+    - global rules
+    file: rules.ini
+    section:
+      kind: literal
+      name: CombatDamage
+    value_type: boolean
+    status: generated
+    _provenance:
+      default_candidate: 'yes'
+      declared_in: RulesClass
+      member: IsLandedAircraftHalfDistance
+      source: code/rules.cpp
+      guard: null
+    level: RulesClass
 LargeFire:
   key: LargeFire
   scopes:
