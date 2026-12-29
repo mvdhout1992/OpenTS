@@ -52,4 +52,4 @@ A jellyfish moves into a cell where a stationary allied unit stands, and into a 
 
 A jellyfish drawn from shape artwork shows the frame matching its counter, with no facing frames. Frames 0 to 15 therefore loop while it drifts, and frames 16 to 32 play after a hit.
 
-An explosion whose center is above the ground includes a nearby jellyfish in its damage, the same way it includes aircraft and jumpjet infantry.
+An explosion whose center is above the ground, or whose warhead is [`Volumetric=yes`](/keys/volumetric/), includes a nearby jellyfish in its damage, the same way it includes aircraft and jumpjet infantry.

@@ -290,7 +290,7 @@ void Explosion_Damage(Coord const & coord, int strength, TechnoClass * source, W
 
 	CellClass * cellptr = &Map[cell];
 
-	if (Map.Get_Height_GL(cell) < coord.Z) {
+	if (warhead->IsVolumetric || Map.Get_Height_GL(cell) < coord.Z) {
 		int index;
 
 		for (index = 0; index < Aircraft.Count(); index++) {

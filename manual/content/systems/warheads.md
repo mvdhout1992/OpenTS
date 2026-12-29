@@ -53,6 +53,7 @@ keys:
   - Veinhole
   - Verses
   - VeteranArmor
+  - Volumetric
   - Wall
   - Warhead
   - Webby
@@ -104,7 +105,7 @@ Three warhead settings replace blast damage entirely:
 
 ## What a blast reaches
 
-A blast first collects its full list of candidates, and only then damages any of them. Two sweeps fill the list. The cell sweep always runs, and the airborne sweep runs only when the blast is above the ground. Every candidate from either sweep then faces the same tests.
+A blast first collects its full list of candidates, and only then damages any of them. Two sweeps fill the list. The cell sweep always runs, and the airborne sweep runs only when the blast is above the ground or its warhead is [`Volumetric=yes`](/keys/volumetric/). Every candidate from either sweep then faces the same tests.
 
 ### The nine cells
 
@@ -121,19 +122,19 @@ The blast's cell decides whether the sweep collects objects on bridge decks or o
 
 ### The airborne sweep
 
-When the blast is above the ground level at the center of its cell, a second sweep runs. It checks three whole lists of objects, not cells: every aircraft, every infantryman whose type is [`JumpJet=yes`](/keys/jumpjet/), and every vehicle whose type is [`Jellyfish=yes`](/keys/jellyfish/). It collects each one that meets **all of:**
+A second sweep runs when the blast is above the ground level at the center of its cell, or at any height when its warhead is [`Volumetric=yes`](/keys/volumetric/). It checks three whole lists of objects, not cells: every aircraft, every infantryman whose type is [`JumpJet=yes`](/keys/jumpjet/), and every vehicle whose type is [`Jellyfish=yes`](/keys/jellyfish/). It collects each one that meets **all of:**
 
 - it is placed on the map;
 - it has strength left;
 - it is less than one cell from the blast, measured in three dimensions, so height counts the same as ground distance.
 
-This sweep is the only way a blast reaches a flying object. An aircraft in flight and a jumpjet infantryman in the air are not listed in any cell, so the cell sweep cannot find them however close the blast lands. A shell that explodes one lepton above the ground runs this sweep just as an airburst overhead does. A shot that explodes at ground level does not run it.
+This sweep is the only way a blast reaches a flying object. An aircraft in flight and a jumpjet infantryman in the air are not listed in any cell, so the cell sweep cannot find them however close the blast lands. A shell that explodes one lepton above the ground runs this sweep just as an airburst overhead does. A shot that explodes at or below ground level runs it only with a `Volumetric=yes` warhead.
 
 The sweep's conditions have three consequences:
 
 - The sweep does not check whether a candidate is actually in the air. A landed aircraft or a jumpjet infantryman standing on the ground can be found by both sweeps, but it is collected only once.
 - The sweep does not leave out the object credited with the blast, so an aircraft can be damaged by a blast credited to it.
-- Each cell of [a wide-area blast](#the-wide-area-blast) goes off exactly at ground level, so a wide-area blast never runs this sweep and never reaches a flying object.
+- Each cell of [a wide-area blast](#the-wide-area-blast) goes off exactly at ground level, so a wide-area blast can reach a flying object only with a `Volumetric=yes` warhead.
 
 ### Which candidates are damaged
 

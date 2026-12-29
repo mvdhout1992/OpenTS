@@ -251,4 +251,7 @@ class WarheadTypeClass : public AbstractTypeClass
 		 */
 		int MinDamage;
 		bool IsAffectsAllies;
+
+		// An explosion at or below ground level can also damage nearby aircraft, jumpjets and jellyfish in the air.
+		bool IsVolumetric;
 };
