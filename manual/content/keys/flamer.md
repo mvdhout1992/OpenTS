@@ -1,7 +1,7 @@
 ---
 key: Flamer
 summary: Throws one to three fires onto the ground around the animation.
-see_also: ["Scorch", "SmallFire", "LargeFire"]
+see_also: ["Scorch", "MiddleFrame", "SmallFire", "LargeFire"]
 when_omitted:
   kind: value
   value: "no"
@@ -17,7 +17,7 @@ Each fire is placed at its distance in a random direction and then moved to the 
 
 Each fire plays one or two times the [`LoopCount`](/keys/loopcount/) of its fire type, or once if the fire type sets none.
 
-When the fires start depends on which frame is the largest:
+[`MiddleFrame`](/keys/middleframe/) names other frames for the fires. Without it, when the fires start depends on which frame is the largest:
 
 - When the largest frame is frame 0 of the shape, the fires start each time the animation starts. That covers its creation or the end of its creation delay, the end of each [`RandomLoopDelay`](/keys/randomloopdelay/) pause, and a switch to this type through [`Next=`](/keys/next/). Showing frame 0 later starts none.
 - Otherwise, the fires start each time the animation advances onto the largest frame, so a looping animation starts a new set on each pass through it. The frame an animation or a loop pass opens on is not advanced onto. A largest frame equal to [`Start`](/keys/start/) therefore starts no fires on the first pass, and one equal to [`LoopStart`](/keys/loopstart/) starts none on the later passes.

@@ -14841,6 +14841,23 @@ MidPoint:
       source: code/builtype.cpp
       guard: null
     level: BuildingTypeClass
+MiddleFrame:
+  key: MiddleFrame
+  scopes:
+  - applies_to: *id006
+    file: art.ini
+    section:
+      kind: identifier
+      source: object-type
+    value_type: string
+    status: generated
+    _provenance:
+      default_candidate: null
+      declared_in: AnimTypeClass
+      member: middleframes
+      source: code/animtype.cpp
+      guard: null
+    level: AnimTypeClass
 MinAngularVelocity:
   key: MinAngularVelocity
   scopes:

@@ -63,6 +63,8 @@
 #include "tracker.h"
 #include "warhead.h"
 
+#include <string>
+
 
 /// <summary>
 /// Releases shape data that this type loaded through the file layer.
@@ -330,6 +332,10 @@ void AnimTypeClass::Measure_Image(ShapeSet const * shape)
 	}
 
 	Biggest = biggest_frame;
+
+	for (int frame : MiddleFrames.Beyond_Image(shape != NULL ? shape->Get_Count() : 0)) {
+		DebugString("[%s] MiddleFrame=%d is not a frame of its image, which has %d; ignored.\n", Name(), frame, shape->Get_Count());
+	}
 }
 
 
@@ -442,6 +448,13 @@ bool AnimTypeClass::Read_INI(CCINIClass const & ini)
 		IsTiberium = ini.Get_Bool(Name(), "IsTiberium", IsTiberium);
 		YSortAdjust = ini.Get_Int(Name(), "YSortAdjust", YSortAdjust);
 
+		std::string const middleframes = ini.Get_String(Name(), "MiddleFrame");
+		if (!middleframes.empty()) {
+			for (std::string const & entry : MiddleFrames.Read(middleframes)) {
+				DebugString("[%s] MiddleFrame entry \"%s\" is not a frame number or -1; ignored.\n", Name(), entry.c_str());
+			}
+		}
+
 		// The base class may have set a shape from the Image ID alone, which Load_Image replaces.
 		IsDemandLoad = ini.Get_Bool(Name(), "DemandLoad", IsDemandLoad);
 		if (IsDemandLoad) {
@@ -528,6 +541,7 @@ void AnimTypeClass::Serialize(SaveStreamClass & stream)
 
 	stream.Serialize(HeapID);
 	stream.Serialize(Biggest);
+	stream.Serialize(MiddleFrames);
 	stream.Serialize(Damage);
 	stream.Serialize(Delay);
 	stream.Serialize(Start);
@@ -604,8 +618,7 @@ ClassID AnimTypeClass::Class_ID(void) const
 AnimSequence AnimTypeClass::Sequence(void) const
 {
 	AnimSequence seq;
-	ShapeSet const * shape = (ShapeSet const *)Get_Image_Data();
-	seq.Stages = (Stages == 0 || Stages == -1) ? ((shape != NULL) ? shape->Get_Count() : 0) : Stages;
+	seq.Stages = (Stages == 0 || Stages == -1) ? Image_Frame_Count() : Stages;
 	seq.LoopEnd = (LoopEnd == 0 || LoopEnd == -1) ? seq.Stages : LoopEnd;
 	seq.Start = Start;
 	seq.LoopStart = LoopStart;
@@ -623,6 +636,16 @@ AnimSequence AnimTypeClass::Sequence(void) const
 
 
 /// <summary>
+/// Returns the number of frames in the art this type has now, or 0 without art.
+/// </summary>
+int AnimTypeClass::Image_Frame_Count(void) const
+{
+	ShapeSet const * shape = (ShapeSet const *)Get_Image_Data();
+	return(shape != NULL ? shape->Get_Count() : 0);
+}
+
+
+/// <summary>
 /// Submits this animation type to the game state checksum.
 /// This routine is used by the network sync check to prove that every machine in the game
 /// is playing by the same rules.
@@ -633,6 +656,7 @@ void AnimTypeClass::Compute_CRC(CRCEngine & crc) const
 	BASECLASS::Compute_CRC(crc);
 	crc((int)HeapID);
 	crc(Biggest);
+	MiddleFrames.Compute_CRC(crc, Image_Frame_Count());
 	crc(Damage);
 	crc(Delay);
 	crc(Start);

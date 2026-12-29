@@ -1,13 +1,13 @@
 ---
 key: Scorch
 summary: Blackens the ground under the animation and sets a small fire burning there.
-see_also: ["Crater", "Flamer", "Scorches", "SmallFire"]
+see_also: ["Crater", "Flamer", "MiddleFrame", "Scorches", "SmallFire"]
 when_omitted:
   kind: value
   value: "no"
 ---
 
-A scorching animation leaves a scorch mark and starts a small fire when it reaches the frame with the largest artwork. A looping animation does this again each time it returns to that frame.
+A scorching animation leaves a scorch mark and starts a small fire when it reaches the frame with the largest artwork. A looping animation does this again each time it returns to that frame. [`MiddleFrame`](/keys/middleframe/) names other frames for these effects, and the timing below then does not apply.
 
 The largest frame is chosen from the whole shape. If it is frame 0 of the shape, the effects happen when the animation starts instead. A looping animation then repeats them only after a [`RandomLoopDelay`](/keys/randomloopdelay/) pause.
 
@@ -24,7 +24,7 @@ The animation leaves a scorch mark when it is less than 30 leptons above the gro
 - a structure stands on any of those cells;
 - any of those cells is a tile that will not take a smudge ([`Morphable=no`](/keys/morphable/)).
 
-Scorch marks that cover more than one cell are candidates only when the largest frame is more than 48 pixels wide and 40 pixels tall. If no single-cell scorch fits, a multi-cell scorch that fits can still be chosen.
+Scorch marks that cover more than one cell are candidates only when that frame is more than 48 pixels wide and 40 pixels tall. If no single-cell scorch fits, a multi-cell scorch that fits can still be chosen.
 
 An animation that also sets [`Crater=yes`](/keys/crater/#scope-animtype) leaves a scorch mark half the time and a crater the other half, never both.
 

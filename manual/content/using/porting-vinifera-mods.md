@@ -20,6 +20,7 @@ source_files:
   - code/weapon.cpp
   - code/warhead.cpp
   - code/bullet.cpp
+  - code/animtype.cpp
 related:
   - type: using
     id: configuration-files
@@ -60,6 +61,15 @@ The tables list features that OpenTS implements differently from Vinifera or wil
 | `InfantryModifier`, `VehicleModifier`, `AircraftModifier` or `BuildingModifier` on a warhead | Check how armed objects behave. Vinifera uses these keys for damage and to choose between two weapons. OpenTS also uses them to choose targets and rate the computer's base defenses, and an object whose weapon has `0%` against its attacker does not retaliate. Damage can also differ by a point, because OpenTS rounds once after [both multipliers](/systems/warheads/#modifiers-by-kind-of-object), while Vinifera rounds after each. |
 | `Suicide=yes` on a weapon | Give the firer's type [`Explodes=yes`](/keys/explodes/#scope-aircrafttype), and the weapon a `Range` inside the blast's radius, if the firer should still damage its target. Vinifera fires the weapon as the firer dies, so the shot deals the weapon's damage. OpenTS destroys the firer without firing, so only its death blast can damage anything, at a strength set by the firer's type. See [`Suicide`](/keys/suicide/#scope-weapontype). |
 | `DecloakToFire=no` on an infantry, vehicle, aircraft or structure type | Move it to the section of each weapon the type should fire while hidden. OpenTS reads [`DecloakToFire`](/keys/decloaktofire/) on weapons, as Red Alert 2 does, and ignores it on a type. |
+
+## art.ini
+
+| In the Vinifera file | Change for OpenTS |
+| --- | --- |
+| An animation with `Crater`, `Scorch` or `Flamer` and no `MiddleFrame` | Add [`MiddleFrame=-1`](/keys/middleframe/) to keep Vinifera's timing. Vinifera then uses the halfway frame of the shape, and OpenTS the largest one. |
+| `MiddleFrame` with an entry at or past the shape's frame count | Write the last frame's number instead. Vinifera moves such an entry to the last frame, and OpenTS ignores it. |
+| `MiddleFrame` with the animation's `LoopStart` frame, or with the frame it opens on, other than `0` | Remove the entry if the effects should not run there. OpenTS runs them when the animation opens on the frame and each time a loop returns to it, and Vinifera does not. |
+| `MiddleFrame=0` with `RandomLoopDelay` | Check the result. OpenTS runs the effects once when the animation starts, and Vinifera again after each pause. |
 
 ## AI.INI
 

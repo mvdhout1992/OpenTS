@@ -268,8 +268,12 @@ class AnimClass : public ObjectClass
 		bool IsBouncing;
 
 	protected:
-		void Middle(void);
+		void Middle(int frame);
+		void Reach_Middle_Frame(void);
 		void Start(void);
+
+		// Used only while the type sets MiddleFrame.
+		AnimMiddleProgress MiddleProgress;
 
 	public:
 		/*

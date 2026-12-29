@@ -892,8 +892,10 @@ void AnimClass::AI(void)
 			**	action required. This masks craters and scorch marks, so that they appear
 			**	naturally rather than "popping" into existence while in plain sight.
 			*/
-			if (Class->Biggest && Class->Start+stage == Class->Biggest && !IsBouncing) {
-				Middle();
+			if (Class->MiddleFrames.Is_Set()) {
+				Reach_Middle_Frame();
+			} else if (Class->Biggest && Class->Start+stage == Class->Biggest && !IsBouncing) {
+				Middle(Class->Biggest);
 			}
 
 			AnimSequence const seq = Class->Sequence();
@@ -901,6 +903,10 @@ void AnimClass::AI(void)
 				case AnimStageResult::LOOPED:
 					if (seq.RandomLoopDelayMin != 0 || seq.RandomLoopDelayMax != 0) {
 						Stage.Delay = Random_Pick(seq.RandomLoopDelayMin, seq.RandomLoopDelayMax);
+					}
+					// After a pause, Start reports the frame the loop returned to.
+					if (Stage.Delay == 0) {
+						Reach_Middle_Frame();
 					}
 					break;
 
@@ -918,6 +924,7 @@ void AnimClass::AI(void)
 
 						IsToDelete = false;
 						Accum = 0;
+						MiddleProgress.Restart();
 						AnimSequence const next = Class->Sequence();
 						Stage.Chain(next, Pick_Anim_Rate(next, Random_Pick<int>), next.Loops);
 						Start();
@@ -1065,8 +1072,13 @@ void AnimClass::Start(void)
 	**	perform this action now. Subsequent checks against this stage value starts with the
 	**	second frame of the animation.
 	*/
-	if (!Class->Biggest) {
-		Middle();
+	if (Class->MiddleFrames.Is_Set()) {
+		if (MiddleProgress.Is_Start_Due(Class->MiddleFrames, Class->Image_Frame_Count())) {
+			Middle(0);
+		}
+		Reach_Middle_Frame();
+	} else if (!Class->Biggest) {
+		Middle(Class->Biggest);
 	}
 
 	if (!IsInert && Class->IsTiberiumChainReaction) {
@@ -1093,24 +1105,25 @@ void AnimClass::Start(void)
 }
 
 
-/***********************************************************************************************
- * AnimClass::Middle -- Processes any middle events.                                           *
- *                                                                                             *
- *    This routine is called when the animation as reached its largest stage. Typically, this  *
- *    routine is used to cause scorches or craters to appear at a cosmetically pleasing        *
- *    moment.                                                                                  *
- *                                                                                             *
- * INPUT:   none                                                                               *
- *                                                                                             *
- * OUTPUT:  none                                                                               *
- *                                                                                             *
- * WARNINGS:   none                                                                            *
- *                                                                                             *
- * HISTORY:                                                                                    *
- *   06/30/1995 JLB : Created.                                                                 *
- *   10/17/1995 JLB : Ion camera added.                                                        *
- *=============================================================================================*/
-void AnimClass::Middle(void)
+/// <summary>
+/// Runs the Middle effects when the animation has just reached a frame other than 0 that its type's
+/// MiddleFrame lists. Does nothing for a type without MiddleFrame or an animation in flight.
+/// </summary>
+void AnimClass::Reach_Middle_Frame(void)
+{
+	int const frame = Class->Start + Fetch_Stage();
+
+	if (Class->MiddleFrames.Is_Set() && !IsBouncing && MiddleProgress.Is_Frame_Due(frame, Class->MiddleFrames, Class->Image_Frame_Count())) {
+		Middle(frame);
+	}
+}
+
+
+/// <summary>
+/// Leaves the scorch mark or crater the animation's type calls for and starts its fires.
+/// </summary>
+/// <param name="frame">The shape frame whose size decides how large the mark may be.</param>
+void AnimClass::Middle(int frame)
 {
 	Cell cell = Center_Coord().As_Cell();
 	CellClass * cellptr = &Map[cell];
@@ -1120,8 +1133,8 @@ void AnimClass::Middle(void)
 
 	ShapeSet const * shapefile = (ShapeSet const *)Get_Image_Data();
 	if (shapefile != NULL) {
-		width = shapefile->Get_Rect(Class->Biggest).Width;
-		height = shapefile->Get_Rect(Class->Biggest).Height;
+		width = shapefile->Get_Rect(frame).Width;
+		height = shapefile->Get_Rect(frame).Height;
 	}
 
 	if (HeightAGL < 30) {
@@ -1279,6 +1292,7 @@ void AnimClass::Serialize(SaveStreamClass & stream)
 
 	stream.Serialize(Class);
 	stream.Serialize(Stage);
+	stream.Serialize(MiddleProgress);
 	stream.Serialize(Draw);
 	stream.Serialize(xObject);
 	stream.Serialize(OwnerHouse);
@@ -1323,6 +1337,7 @@ void AnimClass::Compute_CRC(CRCEngine & crc) const
 		crc(Class->Fetch_ID());
 	}
 	Stage.Compute_CRC(crc);
+	MiddleProgress.Compute_CRC(crc);
 	Draw.Compute_CRC(crc);
 	if (xObject != NULL) {
 		crc(xObject->Fetch_ID());

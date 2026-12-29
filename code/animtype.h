@@ -13,6 +13,7 @@
 
 #pragma once
 
+#include "animmiddle.h"
 #include "objtype.h"
 
 #include "anim.hh"
@@ -45,6 +46,9 @@ class AnimTypeClass : public ObjectTypeClass
 		**	is to prevent the player from seeing craters "pop" into existence.
 		*/
 		int Biggest;
+
+		// The frames that replace Biggest as the time of those effects when MiddleFrame is set.
+		AnimMiddleFrames MiddleFrames;
 
 		/*
 		 * Some animations (when attached to another object) damage the object they are in
@@ -453,6 +457,7 @@ class AnimTypeClass : public ObjectTypeClass
 		virtual void Load_Image(TheaterType theater);
 
 		AnimSequence Sequence(void) const;
+		int Image_Frame_Count(void) const;
 
 	private:
 		void Uncached_Image_Name(char * fullname, TheaterType theater) const;
