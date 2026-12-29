@@ -118,6 +118,8 @@ UnitTypeClass::UnitTypeClass(char const * ininame) :
 	IsNoFireWhileMoving(false),
 	IsDeployToFire(false),
 	IsUseTurretShadow(false),
+	IsWaterAlt(ininame != NULL && strcmp(ininame, "APC") == 0),
+	WaterVoxel(),
 	IsTooBigToFitUnderBridge(false),
 	IsTotable(true),
 	IsSmallVisceroid(false),
@@ -473,6 +475,9 @@ bool UnitTypeClass::Read_INI(CCINIClass const & ini)
 		char filename[_MAX_PATH];
 		_makepath(filename, NULL, NULL, AltImageFile, ".SHP");
 		AltImageData = (ShapeSet const *)MFCD::Retrieve(filename);
+
+		IsWaterAlt = ini.Get_Bool(Name(), "WaterAlt", IsWaterAlt);
+		Fetch_Water_Voxel_Image();
 		return(true);
 	}
 	return(false);
@@ -583,6 +588,19 @@ void UnitTypeClass::Compute_CRC(CRCEngine & crc) const
 
 
 /// <summary>
+/// Loads the model this vehicle is drawn with on water, or drops it when the type does not use one.
+/// </summary>
+void UnitTypeClass::Fetch_Water_Voxel_Image(void)
+{
+	if (IsVoxel && IsWaterAlt) {
+		Fetch_Voxel_Part(WaterVoxel, "W");
+	} else {
+		WaterVoxel.Clear();
+	}
+}
+
+
+/// <summary>
 /// Re-attaches the artwork this unit type names.
 /// The artwork is fetched again once the members have been read, since image pointers
 /// cannot survive a save game.
@@ -592,6 +610,7 @@ void UnitTypeClass::Post_Load(void)
 	BASECLASS::Post_Load();
 
 	Fetch_Voxel_Image();
+	Fetch_Water_Voxel_Image();
 	Fetch_Normal_Image();
 
 	if (!AltImageFile.empty()) {
@@ -628,6 +647,8 @@ void UnitTypeClass::Serialize(SaveStreamClass & stream)
 	stream.Serialize(IsDeployToFire);
 	stream.Serialize(IsTilter);
 	stream.Serialize(IsUseTurretShadow);
+	stream.Serialize(IsWaterAlt);
+	// WaterVoxel -- artwork, fetched again in Post_Load.
 	stream.Serialize(IsTooBigToFitUnderBridge);
 	stream.Serialize(IsTotable);
 	stream.Serialize(IsSmallVisceroid);

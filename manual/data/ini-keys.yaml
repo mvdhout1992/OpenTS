@@ -27388,6 +27388,23 @@ Warhead:
       source: code/weapon.cpp
       guard: null
     level: WeaponTypeClass
+WaterAlt:
+  key: WaterAlt
+  scopes:
+  - applies_to: *id015
+    file: rules.ini
+    section:
+      kind: identifier
+      source: object-type
+    value_type: boolean
+    status: generated
+    _provenance:
+      default_candidate: ininame != NULL && strcmp(ininame, "APC") == 0
+      declared_in: UnitTypeClass
+      member: IsWaterAlt
+      source: code/unittype.cpp
+      guard: null
+    level: UnitTypeClass
 WaterAmount:
   key: WaterAmount
   scopes:

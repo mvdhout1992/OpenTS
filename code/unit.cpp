@@ -161,6 +161,7 @@
 #include "voc.h"
 #include "vox.h"
 #include "warhead.h"
+#include "watermodel.h"
 #include "weapon.h"
 
 #include "bench.hh"
@@ -2716,8 +2717,8 @@ void UnitClass::Unit_Draw_Voxel(Point2D xdrawpoint, Rect xcliprect, int brightne
 
 	UnitCompositeDirtyRect = RECT_NONE;
 
-	if (strcmp(Class->IniName, "APC") == 0 && Map[Get_Coord()].Land_Type() == LAND_WATER && !IsOnBridge && HeightAGL < LEVEL_LEPTON_H) {
-		Draw_Voxel(Class->AuxVoxel, frame, -1, NULL, rect, drawpoint, Get_Isometric_View_Matrix() * main_matrix, brightness, flags);
+	if (Class->WaterVoxel.VoxLib != NULL && Is_On_Water_Surface(Map[Get_Coord()].Land_Type(), IsOnBridge, HeightAGL, LEVEL_LEPTON_H)) {
+		Draw_Voxel(Class->WaterVoxel, frame, -1, NULL, rect, drawpoint, Get_Isometric_View_Matrix() * main_matrix, brightness, flags);
 	} else {
 		Draw_Voxel(Class->Voxel, frame, key, &Class->VoxelIndex, rect, drawpoint, Get_Isometric_View_Matrix() * main_matrix, brightness, flags);
 	}
