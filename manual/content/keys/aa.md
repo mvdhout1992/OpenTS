@@ -13,7 +13,15 @@ A weapon that may not hit a target is never fired at it, and an armed object non
 
 The same projectile also limits how steeply the weapon can fire upward. When the firer is not itself airborne and the projectile is not [`Arcing=yes`](/keys/arcing/), a target is out of range if it is at least as high above the firer as it is away horizontally. `AA=yes` removes that limit.
 
-An `AA=yes` projectile detonates as soon as it comes within half a cell of its target when that target is an aircraft, landed or not, or a `JumpJet=yes` infantry in flight.
+An `AA=yes` projectile detonates as soon as it comes within half a cell of its target when that target is one of these:
+
+- an aircraft, landed or not;
+- a `JumpJet=yes` infantry in flight, at any height;
+- any other object in the air, such as a jumpjet vehicle or infantry falling by parachute.
+
+Infantry falling by parachute usually take less damage from the early detonation than from a direct hit, because [the blast moves onto them](/systems/projectile-flight/#where-the-blast-lands) only from within 42 leptons. `JumpJet=yes` infantry are an exception.
+
+The early detonation does not decide what is damaged: a blast reaches a target on a flying, jumpjet or drop pod [locomotor](/keys/locomotor/) only through [the airborne sweep](/systems/warheads/#the-airborne-sweep), which collects some kinds of object and not others.
 
 With `AG=no` beside it and [`AN`](/keys/an/) omitted, the weapon is air-only: it fires at no object or map cell on land or water. The default pairing, `AA=no` with `AG=yes`, does the reverse: the weapon fires at no target in the air.
 

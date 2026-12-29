@@ -56,6 +56,7 @@
 #include "_rules.h"
 #include "_surface.h"
 #include "_tactica.h"
+#include "aafuse.h"
 #include "aircraft.h"
 #include "anim.h"
 #include "building.h"
@@ -1190,13 +1191,20 @@ bool BulletClass::Is_Forced_To_Explode(Coord & coord) const
 	}
 
 	/*
-	**	Bullets are generally more effective when they are fired at aircraft.
+	**	Bullets are generally more effective when they are fired at flying objects.
 	*/
-	if (Class->IsAntiAircraft && TarCom != NULL &&
-		(TarCom->RTTI == RTTI_AIRCRAFT || (TarCom->RTTI == RTTI_INFANTRY && ((InfantryClass *)TarCom)->Is_JumpJet()) && ((InfantryClass *)TarCom)->HeightAGL > 0) &&
-		Distance(TarCom) < CELL_LEPTON / 2) {
-
-		return(true);
+	if (Class->IsAntiAircraft && TarCom != NULL) {
+		ObjectClass const * object = TarCom->As_ObjectClass();
+		if (object != NULL) {
+			AntiAirTarget target = {
+				.IsAircraft = object->RTTI == RTTI_AIRCRAFT,
+				.IsFlyingJumpjetInfantry = object->RTTI == RTTI_INFANTRY && ((InfantryClass const *)object)->Is_JumpJet() && object->HeightAGL > 0,
+				.IsInAir = object->In_Air()
+			};
+			if (Is_Anti_Air_Fuse_Tripped(target, Distance(object), CELL_LEPTON / 2)) {
+				return(true);
+			}
+		}
 	}
 
 	/*

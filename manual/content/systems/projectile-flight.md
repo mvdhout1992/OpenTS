@@ -238,7 +238,7 @@ This table gathers every way a flight ends, in the order a turn tests them. The 
 | A [`High=yes`](/keys/high/#scope-overlaytype) overlay stands in its cell, the projectile is less than 100 leptons above the ground, and it is not [`High=yes`](/keys/high/#scope-bullettype) itself | Both | Where it stands |
 | It is below ground level | Both | Where it stands |
 | It is `Level=yes` and over a cell whose land type is neither `Water` nor `Beach` | Both | Where it stands |
-| It is [`AA=yes`](/keys/aa/) and within 128 leptons of the aircraft, or the airborne jumpjet infantry, it is chasing | Both | Where it stands |
+| It is [`AA=yes`](/keys/aa/) and less than 128 leptons from its target, which is an aircraft, jumpjet infantry in flight or [any other object in the air](/keys/aa/) | Both | Where it stands |
 | Its fuse tripped | Steered, but never a `Dropping=yes` projectile | Where it stands. A trip within 64 leptons of the fuse point moves it onto the target, as described below |
 
 ## Where the blast lands
@@ -249,7 +249,7 @@ The blast does not always go off where the projectile stood. Up to three moves p
    - the fuse tripped within 64 leptons of the point it was set on;
    - a ballistic shot landed and went off because it is not `Bouncy=yes`, or because the cell it was in at the start of the turn held an object that is not friendly. It must also have come down within 384 leptons (a cell and a half) of the target, or within six times its rebound speed if that is farther. Only half the height difference counts toward that distance.
 2. The blast moves onto the target's center when it is within 32 leptons of it. `Airburst=yes` and [`Inaccurate=yes`](/keys/inaccurate/) projectiles skip this move.
-3. Unless the warhead is [`EMEffect=yes`](/keys/emeffect/) or the projectile is [`Splits=yes`](/keys/splits/), the blast moves onto a nearby target. An airborne target within 128 leptons of the projectile pulls the blast onto the point weapons aim at on it. Any other target within 42 leptons pulls the blast onto its position, and a structure's distance is measured to its edge. `Inaccurate=yes` does not prevent this move.
+3. Unless the warhead is [`EMEffect=yes`](/keys/emeffect/) or the projectile is [`Splits=yes`](/keys/splits/), the blast moves onto a nearby target. A target in the air on a flying, jumpjet or drop pod [locomotor](/keys/locomotor/) pulls the blast onto the point weapons aim at on it from less than 128 leptons away. Any other target, including infantry falling by parachute, pulls the blast onto its position from less than 42 leptons away, and a structure's distance is measured to its edge. `Inaccurate=yes` does not prevent this move.
 
 The warhead decides what the blast does. [`AnimList`](/keys/animlist/) chooses the explosion by damage, [`SplashList`](/keys/splashlist/) replaces it over water, and [`Spread`](/keys/spread/#scope-warheadtype) sets how the damage thins with distance. An [`EMEffect=yes`](/keys/emeffect/) warhead spends the damage as [a pulse](/systems/emp-pulse/) instead.
 
